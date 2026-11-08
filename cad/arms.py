@@ -8,9 +8,15 @@ import math
 import cadquery as cq
 
 try:
-    from .catch_geometry import RAIL_TOP_Z, RAIL_HALF_WIDTH, SHELL_RADIUS, BOOSTER_X, HINGE_X, HINGE_OFFSET_Y
+    from .catch_geometry import (
+        BOOSTER_X, HINGE_OFFSET_Y, HINGE_X, RAIL_CENTER_X, RAIL_FLAT_LENGTH,
+        RAIL_HALF_WIDTH, RAIL_TOP_Z, SHELL_RADIUS,
+    )
 except ImportError:
-    from catch_geometry import RAIL_TOP_Z, RAIL_HALF_WIDTH, SHELL_RADIUS, BOOSTER_X, HINGE_X, HINGE_OFFSET_Y
+    from catch_geometry import (
+        BOOSTER_X, HINGE_OFFSET_Y, HINGE_X, RAIL_CENTER_X, RAIL_FLAT_LENGTH,
+        RAIL_HALF_WIDTH, RAIL_TOP_Z, SHELL_RADIUS,
+    )
 
 
 BUFFER_LENGTH = 500.0
@@ -104,10 +110,13 @@ def arm_parts(side):
         yield part(f"hub_bolt_{i + 1:02}", bolt, "#68767E")
 
     # Replaceable upward-facing steel rail. Its centre is free of fasteners:
-    # the descending pin bears on the uninterrupted flat 970..1170 seat.
+    # The descending foot bears on the uninterrupted flat between both ramps.
     top_z = RAIL_TOP_Z
     half_width = RAIL_HALF_WIDTH
-    seat = _box(200, 2 * half_width, 12, (1070, 0, top_z - 6))
+    inner_entry = RAIL_CENTER_X - RAIL_FLAT_LENGTH / 2
+    inner_exit = RAIL_CENTER_X + RAIL_FLAT_LENGTH / 2
+    outer_entry, outer_exit = inner_entry - 120, inner_exit + 130
+    seat = _box(RAIL_FLAT_LENGTH, 2 * half_width, 12, (RAIL_CENTER_X, 0, top_z - 6))
     seat_bb = seat.val().BoundingBox()
     assert abs(seat_bb.zmax - RAIL_TOP_Z) < 1e-7
     assert abs(seat_bb.ymin + RAIL_HALF_WIDTH) < 1e-7
@@ -115,15 +124,15 @@ def arm_parts(side):
     # Outer ends stand 10 mm above the seat: both shallow faces descend
     # inward so gravity guides the lug toward the central flat trough.
     for label, points in (
-        ("entry", [(850, top_z - 2), (970, top_z - 12),
-                   (970, top_z), (850, top_z + 10)]),
-        ("exit", [(1170, top_z - 12), (1300, top_z - 2),
-                  (1300, top_z + 10), (1170, top_z)]),
+        ("entry", [(outer_entry, top_z - 2), (inner_entry, top_z - 12),
+                   (inner_entry, top_z), (outer_entry, top_z + 10)]),
+        ("exit", [(inner_exit, top_z - 12), (outer_exit, top_z - 2),
+                  (outer_exit, top_z + 10), (inner_exit, top_z)]),
     ):
         yield part(f"{label}_guide_ramp", _xz_plate(points, 2 * half_width), "#91A9B6")
     # The saddles reach the tapered upper chord; elastomer layers are captured
     # under the rail rather than presented as obsolete lateral squeeze pads.
-    for i, x in enumerate((990, 1150), 1):
+    for i, x in enumerate((inner_entry + 20, inner_exit - 20), 1):
         beam_top = 78 - (x - 620) * 28 / 830
         saddle = _box(58, 60, top_z - 24 - beam_top, (x, 0, (top_z - 24 + beam_top) / 2))
         yield part(f"rail_load_saddle_{i}", saddle, "#607F91")
@@ -132,7 +141,8 @@ def arm_parts(side):
         yield part(f"rail_web_doubler_{i}", _box(58, 20, 2 * beam_top, (x, 0, 0)), "#B97B1D")
     # Profiled brackets fit each ramp underside and the sloping upper chord.
     # At each outer quarter point they carry ramp loads directly into the beam.
-    for i, (x, outer, inner) in enumerate(((880, 850, 970), (1270, 1300, 1170)), 1):
+    for i, (x, outer, inner) in enumerate(((outer_entry + 30, outer_entry, inner_entry),
+                                            (outer_exit - 30, outer_exit, inner_exit)), 1):
         def underside(at_x):
             return top_z - 12 + 10 * (at_x - inner) / (outer - inner)
 

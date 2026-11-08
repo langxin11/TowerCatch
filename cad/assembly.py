@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from itertools import chain, combinations, product
 from pathlib import Path
 
@@ -16,14 +17,16 @@ from OCP.XCAFDoc import XCAFDoc_DocumentTool
 from arms import arm_parts
 from carriage import LOCK_PITCH, MAX_HINGE_Z, MIN_HINGE_Z, carriage_parts, check_carriage_geometry
 from catch_geometry import (
-    BOOSTER_HEIGHT, BOOSTER_X, CATCH_HEIGHT_FRACTION, COLUMN_PITCH, HINGE_OFFSET_Y, HINGE_X, HINGE_Z, OPEN_ANGLE_RAD,
-    RAIL_HALF_WIDTH, RAIL_TOP_Z, SEATED_BOOSTER_Z, SHELL_RADIUS, TOWER_BASE_WIDTH, TOWER_CENTRE_X, TOWER_HEIGHT,
+    BOOSTER_HEIGHT, BOOSTER_X, CATCH_FOOT_RADIUS, CATCH_HEIGHT_FRACTION, COLUMN_PITCH,
+    HINGE_OFFSET_Y, HINGE_X, HINGE_Z, OPEN_ANGLE_RAD, SEATED_BOOSTER_Z,
+    SHELL_RADIUS, TOWER_BASE_WIDTH, TOWER_CENTRE_X, TOWER_HEIGHT,
 )
 from rocket import rocket_envelope, rocket_parts
 from tower import tower_parts
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPORTS = ROOT / "cad/exports"
+OPEN_LIFT_MM = 120.0
 
 
 def component(name, parts):
@@ -34,14 +37,16 @@ def component(name, parts):
     return group
 
 
-def place(pose, groups, *, carriage_delta_z=0):
+def place(pose, groups, *, carriage_delta_z=0, booster_offset_x=0):
     """The parallel pose is seated; the open pose shows the vehicle approaching."""
     if pose not in ("parallel", "open"):
         raise ValueError(f"Unknown CAD pose: {pose}")
     if not math.isfinite(carriage_delta_z) or not MIN_HINGE_Z <= HINGE_Z + carriage_delta_z <= MAX_HINGE_Z:
         raise ValueError("Requested carriage height is outside the guide travel")
+    if not math.isfinite(booster_offset_x):
+        raise ValueError("Booster X offset must be finite")
     angle = math.degrees(OPEN_ANGLE_RAD) if pose == "open" else 0
-    booster_z = SEATED_BOOSTER_Z + carriage_delta_z + (120 if pose == "open" else 0)
+    booster_z = SEATED_BOOSTER_Z + carriage_delta_z + (OPEN_LIFT_MM if pose == "open" else 0)
     if booster_z - BOOSTER_HEIGHT / 2 < -1e-7:
         raise ValueError("Requested loaded pose places the booster below ground")
     assembly = cq.Assembly(name=f"TowerCatch_{pose}")
@@ -51,7 +56,7 @@ def place(pose, groups, *, carriage_delta_z=0):
         hinge = (HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z + carriage_delta_z)
         loc = cq.Location(hinge, (0, 0, sign), angle)
         assembly.add(groups[f"{side}_arm"], loc=loc)
-    assembly.add(groups["rocket"], loc=cq.Location((BOOSTER_X, 0, booster_z)))
+    assembly.add(groups["rocket"], loc=cq.Location((BOOSTER_X + booster_offset_x, 0, booster_z)))
     return assembly
 
 
@@ -65,19 +70,21 @@ def components(*, lock_engaged=True):
     }
 
 
-def build(pose="parallel", *, carriage_delta_z=0, lock_engaged=True):
+def build(pose="parallel", *, carriage_delta_z=0, lock_engaged=True, booster_offset_x=0):
     if lock_engaged and not math.isclose(carriage_delta_z / LOCK_PITCH,
                                         round(carriage_delta_z / LOCK_PITCH), abs_tol=1e-8):
         raise ValueError(f"Retract the locks between the {LOCK_PITCH:g} mm locking positions")
-    return place(pose, components(lock_engaged=lock_engaged), carriage_delta_z=carriage_delta_z)
+    return place(pose, components(lock_engaged=lock_engaged), carriage_delta_z=carriage_delta_z,
+                 booster_offset_x=booster_offset_x)
 
 
 def check_arm_sweep(groups):
-    """Sample intermediate opening angles against the tower and carriage."""
+    """Sample the CAD transition with arm angle and booster lift interpolated together."""
     for fraction in (0.25, 0.5, 0.75):
         assembly = cq.Assembly(name=f"Arm_sweep_{fraction:.0%}")
         assembly.add(groups["tower"])
         assembly.add(groups["carriage"])
+        assembly.add(groups["rocket"], loc=cq.Location((BOOSTER_X, 0, SEATED_BOOSTER_Z + OPEN_LIFT_MM*fraction)))
         for side, sign in (("left", 1), ("right", -1)):
             hinge = (HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z)
             angle = math.degrees(OPEN_ANGLE_RAD * fraction)
@@ -86,10 +93,10 @@ def check_arm_sweep(groups):
 
 
 def check_tower_joints(assembly, *, check_fixed=True):
-    """Check arm clearance to the fixed tower and moving frame, plus lattice joints."""
+    """Check the arms against the tower, carriage and complete booster, plus lattice joints."""
     lattice = {"tower_diagonal_braces", "tower_joint_tabs", "tower_joint_fasteners",
                "tower_horizontal_rings", "tower_rhs_columns"}
-    solids, arms, lattice_solids = [], [], []
+    solids, arms, booster, lattice_solids = [], [], [], []
     for shape, path, loc, _ in assembly:
         name = path.rsplit("/", 1)[-1]
         if "/tower/" in path or "/carriage/" in path:
@@ -102,14 +109,18 @@ def check_tower_joints(assembly, *, check_fixed=True):
         elif "/left_arm/" in path or "/right_arm/" in path:
             moving = shape.moved(loc)
             arms.append((name, moving, moving.BoundingBox(), True))
+        elif "/booster/" in path:
+            moving = shape.moved(loc)
+            booster.append((name, moving, moving.BoundingBox(), True))
 
     if not any(s[3] for s in solids):
         raise ValueError("Tower lattice missing from assembly")
     if not arms:
         raise ValueError("Moving arm geometry missing from assembly")
     fixed_pairs = combinations(lattice_solids, 2) if check_fixed else ()
+    pairs = chain(fixed_pairs, product(solids, arms), product(booster, arms))
     candidates = 0
-    for (name, solid, a, checked), (other, peer, b, other_checked) in chain(fixed_pairs, product(solids, arms)):
+    for (name, solid, a, checked), (other, peer, b, other_checked) in pairs:
         if not (checked or other_checked):
             continue
         if (min(a.xmax, b.xmax) - max(a.xmin, b.xmin) <= 1e-7 or
@@ -119,12 +130,38 @@ def check_tower_joints(assembly, *, check_fixed=True):
         candidates += 1
         volume = sum(piece.Volume() for piece in solid.intersect(peer).Solids())
         if volume > 1e-3:
-            raise ValueError(f"Tower interference: {name} / {other}: {volume:.6f} mm³")
-    print(f"{assembly.name}: {len(solids)} tower/carriage solids, {len(arms)} arm parts, {candidates} intersection checks passed")
+            raise ValueError(f"Assembly interference: {name} / {other}: {volume:.6f} mm³")
+    print(f"{assembly.name}: {len(arms)} arm parts, {len(booster)} booster parts, {candidates} intersection checks passed")
+
+
+@dataclass(frozen=True)
+class SeatMeasurement:
+    area: float
+    x_min_gap: float
+    x_max_gap: float
+    y_min_gap: float
+    y_max_gap: float
+
+
+def measure_seat(foot, rail):
+    """Measure face contact and four signed edge margins on the actual placed solids (mm)."""
+    bottom = min(foot.Faces(), key=lambda face: face.Center().z)
+    top = max(rail.Faces(), key=lambda face: face.Center().z)
+    f, r = bottom.BoundingBox(), top.BoundingBox()
+    expected = math.pi * CATCH_FOOT_RADIUS**2
+    if f.zlen > 1e-5 or r.zlen > 1e-5 or abs(f.zmin - r.zmax) > 1e-5:
+        raise ValueError("Foot underside and rail top are not horizontal and coplanar")
+    area = bottom.intersect(top).Area()
+    if not math.isclose(bottom.Area(), expected, abs_tol=1e-4) or not math.isclose(area, expected, abs_tol=1e-4):
+        raise ValueError(f"Rail supports {area:.3f} of the required {expected:.3f} mm² footprint")
+    gaps = (f.xmin - r.xmin, r.xmax - f.xmax, f.ymin - r.ymin, r.ymax - f.ymax)
+    if min(gaps) < -1e-5 or sum(s.Volume() for s in foot.intersect(rail).Solids()) > 1e-4:
+        raise ValueError("Foot overhangs or penetrates the flat rail")
+    return SeatMeasurement(area, *gaps)
 
 
 def check_seats(assembly):
-    """Measure the tower crown, both pin seats, and the side liners on the seated solids."""
+    """Check both feet and side liners at three longitudinal offsets from the centered seat."""
     placed = {name.split("/")[-1]: shape.moved(loc) for shape, name, loc, _ in assembly}
     if not math.isclose(placed["tower_crown"].BoundingBox().zmax, TOWER_HEIGHT, abs_tol=1e-4):
         raise ValueError("Tower crown does not match the design height")
@@ -138,22 +175,15 @@ def check_seats(assembly):
     if len(column_centres) != 4 or any(min(math.dist(p, q) for q in column_centres) > 1e-4 for p in expected):
         raise ValueError("Tower columns do not form the specified square grid")
     tank = placed["booster_upper_tank"]
-    z = HINGE_Z + RAIL_TOP_Z
     for side, sign in (("left", 1), ("right", -1)):
-        pin = placed[f"booster_{side}_catch_pin"]
+        foot = placed[f"booster_{side}_catch_foot"]
         rail = placed[f"{side}_bearing_rail"]
-        measured_ratio = rail.BoundingBox().zmax / placed["tower_crown"].BoundingBox().zmax
+        box = rail.BoundingBox()
+        measured_ratio = box.zmax / placed["tower_crown"].BoundingBox().zmax
         if not math.isclose(measured_ratio, CATCH_HEIGHT_FRACTION, abs_tol=1e-8):
             raise ValueError(f"{side} bearing rail is not at 3/4 of measured tower height")
-        y = sign * HINGE_OFFSET_Y
-        line = cq.Edge.makeLine((BOOSTER_X, y - RAIL_HALF_WIDTH, z),
-                                (BOOSTER_X, y + RAIL_HALF_WIDTH, z))
-        edges = line.intersect(pin).intersect(rail).Edges()
-        length = sum(edge.Length() for edge in edges)
-        if (not math.isclose(length, 2 * RAIL_HALF_WIDTH, abs_tol=1e-4)
-                or pin.intersect(rail).Volume() > 1e-4):
-            raise ValueError(f"{side} pin does not seat cleanly across the rail: {length:g} mm")
-        print(f"{side} seated contact length: {length:.3f} mm, elevation: {z:.3f} mm")
+        if abs(box.center.x - BOOSTER_X) > 1e-5 or abs(box.center.y - sign * HINGE_OFFSET_Y) > 1e-5:
+            raise ValueError(f"{side} flat rail is not centered at the nominal footprint")
         liner = placed[f"{side}_shell_buffer"]
         # Crossed cylinders make a nominal point contact, not a shell-fitting
         # area. Longitudinal offsets retain that tangency along the cassette.
@@ -165,12 +195,9 @@ def check_seats(assembly):
                     or shifted_tank.distance(point) > 1e-5
                     or sum(s.Volume() for s in liner.intersect(shifted_tank).Solids()) > 1e-4):
                 raise ValueError(f"{side} buffer tangency failed at X offset {offset} mm")
-            shifted_pin = pin.translate((offset, 0, 0))
-            shifted_line = line.translate((offset, 0, 0))
-            seat_length = sum(e.Length() for e in shifted_line.intersect(shifted_pin).intersect(rail).Edges())
-            if not math.isclose(seat_length, 2 * RAIL_HALF_WIDTH, abs_tol=1e-4):
-                raise ValueError(f"{side} shifted pin no longer seats at X offset {offset} mm")
-        print(f"{side}: rail height {measured_ratio:.1%}; buffer tangency / pin seats checked at X=-80, 0, +80 mm")
+            m = measure_seat(foot.translate((offset, 0, 0)), rail)
+            print(f"{side:5} dx={offset:+3d} mm | Z {box.zmax:.1f} mm | contact {m.area:.3f} mm² | "
+                  f"X edges {m.x_min_gap:.1f}/{m.x_max_gap:.1f} mm | Y edges {m.y_min_gap:.1f}/{m.y_max_gap:.1f} mm")
 
 
 def export_glb(assembly, path):
@@ -191,6 +218,9 @@ def export():
     opened = place("open", groups)
     check_tower_joints(parallel)
     check_tower_joints(opened, check_fixed=False)
+    for dx in (-80, 80):
+        shifted = place("parallel", groups, booster_offset_x=dx)
+        check_tower_joints(shifted, check_fixed=False)
     check_seats(parallel)
     check_carriage_geometry()
     check_arm_sweep(groups)
@@ -205,7 +235,8 @@ def export():
         for ext in ("step", "stl"):
             group.export(str(parts_dir / f"{name}.{ext}"))
     for name, obj in (
-        ("catch_pin", groups["rocket"].objects["booster_left_catch_pin"].obj),
+        ("catch_bracket", groups["rocket"].objects["booster_left_catch_bracket"].obj),
+        ("catch_foot", groups["rocket"].objects["booster_left_catch_foot"].obj),
         ("bearing_rail", groups["left_arm"].objects["left_bearing_rail"].obj),
         ("shell_buffer", groups["left_arm"].objects["left_shell_buffer"].obj),
         ("rocket_envelope", rocket_envelope()),

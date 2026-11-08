@@ -1,13 +1,13 @@
 # TowerCatch 技术文档
 
-项目包含两套需要区分的模型：当前 CAD 是承力销落在抱臂顶轨上的接载方案；现有 MuJoCo 与控制基准仍是圆柱壳体的侧向摩擦夹持。CAD 的落座外观不能作为动力学接载验证。
+项目包含两套需要区分的模型：当前 CAD 是承力接头落在抱臂顶轨上的接载方案；现有 MuJoCo 与控制基准仍是圆柱壳体的侧向摩擦夹持。CAD 的落座外观不能作为动力学接载验证。
 
 ## 按需要查阅
 
 - **看当前模型和预览图**：[CAD 装配说明](04_text2cad_workflow.md) 汇总两种姿态、预览图和名义尺寸。[系统概念](01_system_concept.md) 解释接载方式与研究范围。
 - **改尺寸或重新导出**：先读 [CAD 装配说明的修改与导出](04_text2cad_workflow.md#修改与导出)，再按表找到参数文件；安装和运行入口见[仓库说明](../README.md)。
 - **复核旧夹持仿真**：[几何约定](02_geometry_and_coordinates.md)、[控制流程](03_workflow_and_control.md) 和 [MuJoCo 建模](05_mujoco_modeling.md) 说明模型；[验证计划](06_validation_plan.md) 区分可执行检查和缺失场景；[控制整定](09_control_tuning_and_analysis.md) 保留参数计算和历史结果。
-- **研究后续方案**：[物理与缩比](07_physical_theory_and_scaling.md)、[销轨动力学方案](08_pin_and_rail_dynamics_roadmap.md) 和 [台架设计参考](10_hardware_bench_spec.md) 提供理论及待验证设计，不能当作已完成的能力。
+- **研究后续方案**：[物理与缩比](07_physical_theory_and_scaling.md)、[接头与轨面动力学方案](08_pin_and_rail_dynamics_roadmap.md) 和 [台架设计参考](10_hardware_bench_spec.md) 提供理论及待验证设计，不能当作已完成的能力。
 
 ## 单位与基线
 

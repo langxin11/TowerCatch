@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from assembly import build
+from assembly import build, measure_seat
 from catch_geometry import (
     BOOSTER_X, FULL_STACK_HEIGHT, HINGE_OFFSET_Y, HINGE_Z, RAIL_TOP_Z,
     SHELL_RADIUS, TOWER_HEIGHT, TOWER_CENTRE_X, TOWER_BASE_WIDTH,
@@ -18,6 +18,9 @@ from catch_geometry import (
 def mesh(shape):
     if hasattr(shape, 'val'):
         shape = shape.val()
+    # OCC attaches triangulations to source topology. Mesh an independent copy
+    # so later dimensional checks continue to use exact, unmeshed B-reps.
+    shape = shape.copy(mesh=False)
     vertices, triangles = shape.tessellate(0.18, 0.12)
     points = vtk.vtkPoints()
     for v in vertices:
@@ -105,25 +108,6 @@ def label(path, title, subtitle):
         draw.rectangle((0,0,picture.width,145), fill='#F8FAFB')
     draw.text((54,38), title, font=caption_font(38), fill='#263C48')
     draw.text((56,94), subtitle, font=caption_font(24), fill='#5F737F')
-    picture.save(path)
-
-
-def annotate_contacts(path, centre_z, scale):
-    picture = Image.open(path).convert('RGB')
-    draw = ImageDraw.Draw(picture)
-    px = picture.height / (2 * scale)
-    def project(y, z):
-        return (round(picture.width/2 + y*px), round(picture.height/2 - (z-centre_z)*px))
-
-    ink = '#267994'
-    for contact, elbow, end, text, anchor in [
-        (project(-HINGE_OFFSET_Y, HINGE_Z+RAIL_TOP_Z), (265,710),(65,710),'承力销与顶轨',(65,718)),
-        (project(SHELL_RADIUS, HINGE_Z), (1470,1020),(1735,1020),'凸弧缓冲层名义切点',(1450,1028)),
-    ]:
-        draw.line([contact,elbow,end], fill=ink, width=4)
-        draw.ellipse((contact[0]-6,contact[1]-6,contact[0]+6,contact[1]+6), fill=ink)
-        draw.rounded_rectangle((anchor[0]-10,anchor[1]-4,anchor[0]+290,anchor[1]+46), radius=6, fill='#F8FAFB')
-        draw.text(anchor,text,font=caption_font(28),fill=ink)
     picture.save(path)
 
 
@@ -257,6 +241,127 @@ def render_details(parts, output):
     label(output/'buffer_detail.png', '500 mm 长条凸弧缓冲盒', '轴沿 +X · YZ 截面 R100 · 壳体半透明显示名义切点')
 
 
+def render_catch_section(parts, output):
+    """Boolean-section every component at the vehicle axis, including its shell.
+
+    A 0.4 mm slice is used rather than hiding foreground actors. Thus the
+    foot, bracket, tank frame and arm shown here are all real cut solids.
+    """
+    centre_z, scale = HINGE_Z + 65, 245
+    slab = cq.Workplane('XY').box(0.4, 1000, 500).translate(
+        (BOOSTER_X, 0, centre_z)).val()
+    sliced = []
+    for shape, name, loc, color in parts:
+        if '/tower/' in name or '/carriage/' in name:
+            continue
+        world = shape.moved(loc)
+        world = world.val() if hasattr(world, 'val') else world
+        cut = world.intersect(slab)
+        if cut.Solids():
+            sliced.append((cut, name, cq.Location(), color))
+    path = output/'catch_detail.png'
+    render(actors(sliced), path, (BOOSTER_X+3000,0,centre_z),
+           (BOOSTER_X,0,centre_z), scale, (2000,1400))
+    label(path, '落座剖面 · 外伸支座与向下圆柱支脚',
+          f'沿 X = {BOOSTER_X:g} mm 剖切，朝塔架观察。轨下支座位于剖面前后。')
+    picture = Image.open(path).convert('RGB')
+    draw = ImageDraw.Draw(picture)
+    px = picture.height/(2*scale)
+    def project(y,z):
+        return (round(picture.width/2+y*px), round(picture.height/2-(z-centre_z)*px))
+    placed = {n.rsplit('/',1)[-1]: s.moved(loc) for s,n,loc,_ in parts}
+    rail_z = placed['left_bearing_rail'].BoundingBox().zmax
+    foot = placed['booster_left_catch_foot'].BoundingBox()
+    foot_y = (foot.ymin+foot.ymax)/2
+    ink = '#267994'
+    def leader(point, elbow, anchor, text):
+        draw.line([point,elbow,anchor], fill=ink,width=3)
+        draw.ellipse((point[0]-5,point[1]-5,point[0]+5,point[1]+5),fill=ink)
+        font = caption_font(27)
+        w = draw.textlength(text,font=font)
+        draw.rectangle((anchor[0]-8,anchor[1]-5,anchor[0]+w+8,anchor[1]+40),fill='#F8FAFB')
+        draw.text(anchor,text,font=font,fill=ink)
+    leader(project(-foot_y,rail_z+35),(325,275),(70,260),'外置承力支架')
+    leader(project(foot_y,rail_z+7),(1650,365),(1580,345),'Ø28 圆形支脚')
+    leader(project(foot_y,rail_z),(1690,600),(1580,600),'脚底与轨面接触')
+    leader(project(SHELL_RADIUS,HINGE_Z),(1615,980),(1510,980),'凸弧侧向缓冲层')
+    leader(project(115,rail_z+35),(1195,235),(785,200),'助推器壳体 / 承力环框')
+    draw.text((65,1315), f'实测脚底 Z {foot.zmin:.3f}  |  轨面 Z {rail_z:.3f}  |  垂直接触间隙 {foot.zmin-rail_z:.3f}',
+              font=caption_font(26),fill='#304957')
+    picture.save(path)
+
+
+def render_offset_plan(output):
+    """Three true orthographic projections of independently placed CAD poses."""
+    width,height,header,footer = 900,1100,185,235
+    canvas = Image.new('RGB',(width*3,height+header+footer),'#F8FAFB')
+    draw = ImageDraw.Draw(canvas)
+    draw.text((48,25),'纵向偏移落座 · -80 / 0 / +80 mm',font=caption_font(40),fill='#263C48')
+    draw.text((50,91),'在支脚中部水平剖切 · 蓝圈为圆柱支脚 · +X 向上 / +Y 向左 · 尺寸单位 mm',font=caption_font(27),fill='#5F737F')
+    scale, target_x = 335, BOOSTER_X-10
+    px = height/(2*scale)
+    with TemporaryDirectory(dir=output) as directory:
+        for index,offset in enumerate((-80,0,80)):
+            parts = list(build('parallel',booster_offset_x=offset))
+            reference_foot = next(s.moved(loc) for s,n,loc,_ in parts
+                                  if n.endswith('/booster_left_catch_foot')).BoundingBox()
+            clip_top = (reference_foot.zmin+reference_foot.zmax)/2
+            clip_bottom = HINGE_Z-128
+            # Crop the local catch region from actual solids. Removing tank
+            # above this horizontal plane exposes both feet in the top view.
+            local = cq.Workplane('XY').box(650,650,clip_top-clip_bottom).translate(
+                (target_x,0,(clip_top+clip_bottom)/2)).val()
+            cropped, placed = [], {}
+            for shape,name,loc,color in parts:
+                if '/tower/' in name or '/carriage/' in name:
+                    continue
+                world = shape.moved(loc)
+                world = world.val() if hasattr(world,'val') else world
+                placed[name.rsplit('/',1)[-1]] = world
+                cut = world.intersect(local)
+                if cut.Solids():
+                    cropped.append((cut,name,cq.Location(),color))
+            panel = Path(directory)/f'{offset}.png'
+            render(actors(cropped),panel,(target_x,0,6000),(target_x,0,HINGE_Z),scale,(width,height),up=(1,0,0))
+            canvas.paste(Image.open(panel),(index*width,header))
+            draw.rectangle((index*width+35,header+12,index*width+355,header+66),fill='#F8FAFB')
+            offset_label = f'{offset:+d}' if offset else '0'
+            draw.text((index*width+50,header+20),f'ΔX = {offset_label} mm',font=caption_font(33),fill='#263C48')
+            foot = placed['booster_left_catch_foot'].BoundingBox()
+            rail = placed['left_bearing_rail'].BoundingBox()
+            measured = measure_seat(placed['booster_left_catch_foot'], placed['left_bearing_rail'])
+            low, high = measured.x_min_gap, measured.x_max_gap
+            lateral = min(measured.y_min_gap, measured.y_max_gap)
+            def project(x,y):
+                return (round(index*width+width/2-y*px),round(header+height/2-(x-target_x)*px))
+            ink = '#267994'
+            # Centrelines locate the unshifted rail datum and actual vehicle.
+            for x,color in ((BOOSTER_X,'#A8B6BD'),(BOOSTER_X+offset,ink)):
+                p,q=project(x,-280),project(x,280)
+                for at in range(min(p[0],q[0]),max(p[0],q[0]),20):
+                    draw.line((at,p[1],at+10,p[1]),fill=color,width=2)
+            for side in ('left', 'right'):
+                circle = placed[f'booster_{side}_catch_foot'].BoundingBox()
+                draw.ellipse([project(circle.xmax,circle.ymax), project(circle.xmin,circle.ymin)],
+                             outline=ink, width=3)
+            y = 230
+            for x0,x1,text in ((rail.xmin,foot.xmin,f'{low:.0f}'),(foot.xmax,rail.xmax,f'{high:.0f}')):
+                p,q=project(x0,y),project(x1,y)
+                draw.line([p,q],fill=ink,width=3)
+                for point in (p,q):
+                    draw.line((point[0]-9,point[1],point[0]+9,point[1]),fill=ink,width=3)
+                draw.text((p[0]-50,(p[1]+q[1])/2-18),text,font=caption_font(25),fill=ink)
+            bottom=header+height+22
+            for row,text in enumerate((f'平轨 X 范围 {rail.xmin:.0f}–{rail.xmax:.0f}',
+                                       f'支脚 X 范围 {foot.xmin:.0f}–{foot.xmax:.0f}',
+                                       f'轨端余量 −X / +X：{low:.0f} / {high:.0f}',
+                                       f'横向余量 {lateral:.0f} · 接触面积 {measured.area:.2f} mm²')):
+                draw.text((index*width+38,bottom+row*43),text,font=caption_font(25),fill='#304957')
+            if index:
+                draw.line((index*width,header,index*width,canvas.height),fill='#CED7DB',width=2)
+    canvas.save(output/'offset_plan.png')
+
+
 def main():
     output = ROOT / 'exports'
     output.mkdir(exist_ok=True)
@@ -269,31 +374,8 @@ def main():
     render(scene, output/'side.png', (670,-7000,centre_z), (670,0,centre_z), scale, (1800,2200))
     label(output/'side.png', '回收侧视与塔高', '整箭高度自地面基准计，上面级仅计入尺寸')
     annotate_height(output/'side.png', centre_z, scale)
-    # +X camera looks towards the tower along -X. Both load pins are visible
-    # simultaneously on either side of the shell, directly above the rails.
-    # Remove the foreground halves of the arms at the pin-axis plane.
-    # This is a genuine solid section, exposing the otherwise hidden tangency.
-    section_box = cq.Workplane('XY').box(230,2000,1500).translate((BOOSTER_X-115,0,HINGE_Z)).val()
-    detail_parts = []
-    for shape, name, loc, color in parts:
-        if '/tower/' in name or '/carriage/' in name:
-            continue
-        if '_arm/' in name:
-            world = shape.moved(loc)
-            if hasattr(world, 'val'):
-                world = world.val()
-            cut = world.intersect(section_box)
-            if not cut.Solids():
-                continue
-            detail_parts.append((cut,name,cq.Location(),color))
-        else:
-            detail_parts.append((shape,name,loc,color))
-    detail_scene = actors(detail_parts)
-    detail_z = HINGE_Z + 70
-    detail_scale = 235
-    render(detail_scene, output/'catch_detail.png', (6000,0,detail_z), (BOOSTER_X,0,detail_z), detail_scale, (1800,1300))
-    label(output/'catch_detail.png', '竖向承托与侧向缓冲', '沿销轴中心剖切抱臂，朝塔架观察')
-    annotate_contacts(output/'catch_detail.png', detail_z, detail_scale)
+    render_catch_section(parts, output)
+    render_offset_plan(output)
     # Include the entire broad square foundation and the mechanism reach.
     # Looking down from +Z with +X upwards places +Y on the left.
     base_center_x, base_size = TOWER_CENTRE_X, TOWER_BASE_WIDTH
@@ -301,9 +383,10 @@ def main():
     render(scene, output/'plan.png', (plan_centre_x,0,6500), (plan_centre_x,0,1200), plan_scale, (1900,2200), up=(1,0,0))
     label(output/'plan.png', '俯视 · 平行捕获姿态', '实体 CAD 装配 / 正交投影')
     annotate_plan(output/'plan.png',plan_centre_x,plan_scale,base_center_x,base_size)
-    render_tower_joints(parts, output)
-    render_details(parts, output)
-    print('Rendered overview, side, catch_detail, plan, tower_v_detail, tower_joints, carriage_detail and buffer_detail PNGs.')
+    if '--changed-only' not in sys.argv:
+        render_tower_joints(parts, output)
+        render_details(parts, output)
+    print('Rendered overview, side, catch_detail, plan and offset_plan PNGs.')
 
 
 if __name__ == '__main__':

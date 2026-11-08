@@ -5,7 +5,9 @@ import math
 
 import cadquery as cq
 
-from catch_geometry import BOOSTER_HEIGHT, FIN_AXIS_Z, PIN_CENTER_Z, PIN_END_Y, PIN_RADIUS, SHELL_RADIUS
+from catch_geometry import BOOSTER_HEIGHT, FIN_AXIS_Z, CATCH_RING_CENTER_Z, SHELL_RADIUS
+from catch_geometry import (CATCH_FOOT_RADIUS, CATCH_FOOT_BOTTOM_Z, CATCH_FOOT_HEIGHT,
+                            CATCH_FOOT_OFFSET_Y, CATCH_BRACKET_WIDTH, CATCH_BRACKET_HEIGHT)
 
 
 SATIN = "#DDDCD4"
@@ -47,7 +49,7 @@ def grid_fin():
 
 def rocket_parts():
     r = SHELL_RADIUS
-    z = PIN_CENTER_Z
+    z = CATCH_RING_CENTER_Z
     # The tank is a shell; the loaded section has a thicker annular frame.
     courses = [
         ("aft_skirt", -953, -852, DARK_STEEL),
@@ -63,22 +65,23 @@ def rocket_parts():
     for name, low, high, colour in courses:
         yield "booster_" + name, ring(r, r-4, low, high-low), colour
 
-    # Cross-bored ring frame. The sockets fit into the bores; the shafts
-    # run through the sockets and project over the two wear rails.
-    bore_radius = PIN_RADIUS + 8
-    cross_bore = cylinder(bore_radius, 2*r+2, (0, -r-1, z), (0, 1, 0))
-    frame = ring(r, r-22, z-34, 68).cut(cross_bore)
+    # Continuous reinforcing ring; radial brackets meet its cylindrical face.
+    frame = ring(r, r-22, z-34, 68)
     yield "booster_catch_ring_frame", frame, STAINLESS
+    bracket_bottom = CATCH_FOOT_BOTTOM_Z + CATCH_FOOT_HEIGHT
     for side, sign in (("left", 1), ("right", -1)):
-        direction = (0, sign, 0)
-        start = (0, sign*(r-24), z)
-        pin = cylinder(PIN_RADIUS, PIN_END_Y - (r-24), start, direction)
-        socket = cylinder(bore_radius, 49, start, direction).cut(pin)
-        collar = cylinder(bore_radius+4, 6, (0, sign*(r+17), z), direction)
-        collar = collar.cut(cylinder(bore_radius, 6, (0, sign*(r+17), z), direction))
-        yield f"booster_{side}_catch_socket", socket, DARK_STEEL
-        yield f"booster_{side}_socket_collar", collar, OCHRE
-        yield f"booster_{side}_catch_pin", pin, "#CED6D6"
+        # Remove the ring envelope to create a matching curved root without
+        # overlapping the reinforcing frame. The foot meets the flat underside.
+        blank = (cq.Workplane("XY").box(CATCH_BRACKET_WIDTH, CATCH_FOOT_OFFSET_Y+CATCH_FOOT_RADIUS,
+                                       CATCH_BRACKET_HEIGHT)
+                 .translate((0, sign*(CATCH_FOOT_OFFSET_Y+CATCH_FOOT_RADIUS)/2,
+                             bracket_bottom+CATCH_BRACKET_HEIGHT/2)).val())
+        envelope = cylinder(r, CATCH_BRACKET_HEIGHT, (0, 0, bracket_bottom))
+        bracket = blank.cut(envelope)
+        foot = cylinder(CATCH_FOOT_RADIUS, CATCH_FOOT_HEIGHT,
+                        (0, sign*CATCH_FOOT_OFFSET_Y, CATCH_FOOT_BOTTOM_Z))
+        yield f"booster_{side}_catch_bracket", bracket, DARK_STEEL
+        yield f"booster_{side}_catch_foot", foot, "#CED6D6"
 
     panel = grid_fin()
     bearing = cylinder(20, 19, (r-3, 0, FIN_AXIS_Z), (1, 0, 0))

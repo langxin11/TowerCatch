@@ -1,5 +1,7 @@
 # 图片来源与标注
 
+本地[Mechazilla 实物图集](mechazilla/README.md)收录了安装照片、地面提升照片和 Flight 5 实拍截帧，每组均注明拍摄者或发布者与原始出处。
+
 使用外部图片前需核对作者、署名与授权条款：
 
 - [SpaceX Flight 5](https://www.spacex.com/launches/starship-flight-5)：官方任务页面和影像。

@@ -1,0 +1,19 @@
+# 本地 Python 环境和缓存
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+Thumbs.db
+.env
+.env.local
+
+# 实验运行与原始采集数据
+/outputs/
+/data/raw/
+
+# 独立零件按需导出；旧版夹持垫仅供本地对照
+/cad/exports/parts/
+/cad/exports/legacy_shell_clamp/

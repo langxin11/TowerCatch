@@ -1,0 +1,310 @@
+"""Render the seated CAD assembly; all pictured geometry comes from build('parallel')."""
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import vtk
+import cadquery as cq
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+from assembly import build
+from catch_geometry import (
+    BOOSTER_X, FULL_STACK_HEIGHT, HINGE_OFFSET_Y, HINGE_Z, RAIL_TOP_Z,
+    SHELL_RADIUS, TOWER_HEIGHT, TOWER_CENTRE_X, TOWER_BASE_WIDTH,
+)
+
+
+def mesh(shape):
+    if hasattr(shape, 'val'):
+        shape = shape.val()
+    vertices, triangles = shape.tessellate(0.18, 0.12)
+    points = vtk.vtkPoints()
+    for v in vertices:
+        points.InsertNextPoint(v.x, v.y, v.z)
+    cells = vtk.vtkCellArray()
+    for face in triangles:
+        cells.InsertNextCell(3, face)
+    data = vtk.vtkPolyData()
+    data.SetPoints(points)
+    data.SetPolys(cells)
+    normals = vtk.vtkPolyDataNormals()
+    normals.SetInputData(data)
+    normals.SetFeatureAngle(38)
+    normals.Update()
+    return normals.GetOutput()
+
+
+def actors(parts):
+    result = []
+    for shape, name, loc, color in parts:
+        mapper = vtk.vtkPolyDataMapper()
+        mapper.SetInputData(mesh(shape.moved(loc)))
+        actor = vtk.vtkActor()
+        actor.SetMapper(mapper)
+        prop = actor.GetProperty()
+        rgba = color.toTuple() if color else (0.6, 0.65, 0.7, 1)
+        prop.SetColor(*rgba[:3])
+        prop.SetInterpolationToPhong()
+        prop.SetAmbient(0.22)
+        prop.SetDiffuse(0.74)
+        prop.SetSpecular(0.55 if '/booster/' in name else 0.30)
+        prop.SetSpecularPower(65)
+        result.append(actor)
+    return result
+
+
+def render(scene, path, position, target, scale, size, up=(0,0,1)):
+    renderer = vtk.vtkRenderer()
+    renderer.SetBackground(0.91, 0.935, 0.95)
+    renderer.SetBackground2(0.985, 0.989, 0.99)
+    renderer.GradientBackgroundOn()
+    renderer.SetUseFXAA(True)
+    for actor in scene:
+        renderer.AddActor(actor)
+    renderer.AutomaticLightCreationOff()
+    for pos, intensity in [((3500,-4000,5500),0.85), ((-1500,2200,4000),0.50), ((4000,2600,1800),0.40)]:
+        light = vtk.vtkLight()
+        light.SetPosition(*pos)
+        light.SetFocalPoint(*target)
+        light.SetIntensity(intensity)
+        renderer.AddLight(light)
+    cam = renderer.GetActiveCamera()
+    cam.SetPosition(*position)
+    cam.SetFocalPoint(*target)
+    cam.SetViewUp(*up)
+    cam.ParallelProjectionOn()
+    cam.SetParallelScale(scale)
+    renderer.ResetCameraClippingRange()
+    window = vtk.vtkRenderWindow()
+    window.SetOffScreenRendering(True)
+    window.SetSize(*size)
+    window.SetMultiSamples(8)
+    window.AddRenderer(renderer)
+    window.Render()
+    capture = vtk.vtkWindowToImageFilter()
+    capture.SetInput(window)
+    capture.ReadFrontBufferOff()
+    capture.Update()
+    writer = vtk.vtkPNGWriter()
+    writer.SetFileName(str(path))
+    writer.SetInputConnection(capture.GetOutputPort())
+    writer.Write()
+    window.Finalize()
+
+
+def caption_font(size):
+    font_path = next((p for p in [Path('C:/Windows/Fonts/msyh.ttc'), Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')] if p.exists()), None)
+    return ImageFont.truetype(str(font_path), size) if font_path else ImageFont.load_default(size=size)
+
+
+def label(path, title, subtitle):
+    picture = Image.open(path).convert('RGB')
+    draw = ImageDraw.Draw(picture)
+    if path.name in ('side.png', 'catch_detail.png', 'plan.png', 'carriage_detail.png', 'buffer_detail.png'):
+        draw.rectangle((0,0,picture.width,145), fill='#F8FAFB')
+    draw.text((54,38), title, font=caption_font(38), fill='#263C48')
+    draw.text((56,94), subtitle, font=caption_font(24), fill='#5F737F')
+    picture.save(path)
+
+
+def annotate_contacts(path, centre_z, scale):
+    picture = Image.open(path).convert('RGB')
+    draw = ImageDraw.Draw(picture)
+    px = picture.height / (2 * scale)
+    def project(y, z):
+        return (round(picture.width/2 + y*px), round(picture.height/2 - (z-centre_z)*px))
+
+    ink = '#267994'
+    for contact, elbow, end, text, anchor in [
+        (project(-HINGE_OFFSET_Y, HINGE_Z+RAIL_TOP_Z), (265,710),(65,710),'承力销与顶轨',(65,718)),
+        (project(SHELL_RADIUS, HINGE_Z), (1470,1020),(1735,1020),'凸弧缓冲层名义切点',(1450,1028)),
+    ]:
+        draw.line([contact,elbow,end], fill=ink, width=4)
+        draw.ellipse((contact[0]-6,contact[1]-6,contact[0]+6,contact[1]+6), fill=ink)
+        draw.rounded_rectangle((anchor[0]-10,anchor[1]-4,anchor[0]+290,anchor[1]+46), radius=6, fill='#F8FAFB')
+        draw.text(anchor,text,font=caption_font(28),fill=ink)
+    picture.save(path)
+
+
+def annotate_height(path, centre_z, scale):
+    picture = Image.open(path).convert('RGB')
+    draw = ImageDraw.Draw(picture)
+    px = picture.height / (2 * scale)
+    rail_height = HINGE_Z + RAIL_TOP_Z
+    for value, caption in ((TOWER_HEIGHT, '塔顶'), (FULL_STACK_HEIGHT, '整箭高度基准'),
+                           (rail_height, f'承力轨面 · 塔高 {rail_height/TOWER_HEIGHT:.1%}')):
+        row = round(picture.height / 2 - (value - centre_z)*px)
+        for x in range(635, 1000, 22):
+            draw.line((x,row,x+12,row), fill='#71848E', width=2)
+        text_row = row-190 if value == rail_height else row-20
+        if value == rail_height:
+            draw.line([(995,row),(995,text_row+20),(1010,text_row+20)],fill='#71848E',width=2)
+        draw.text((1020,text_row), f'{caption}   {value:g} mm', font=caption_font(26), fill='#304957')
+    picture.save(path)
+
+
+def annotate_plan(path, centre_x, scale, base_center_x, base_size):
+    """Dimension the square footprint in the same orthographic projection."""
+    picture = Image.open(path).convert('RGB')
+    draw = ImageDraw.Draw(picture)
+    px = picture.height / (2 * scale)
+    def project(x, y):
+        return (round(picture.width/2-y*px), round(picture.height/2-(x-centre_x)*px))
+    half = base_size/2
+    left, bottom = project(base_center_x-half, half)
+    right, _ = project(base_center_x-half, -half)
+    ink = '#267994'
+    dim_y = bottom+65
+    for x in (left, right):
+        draw.line((x,bottom+10,x,dim_y+12),fill=ink,width=2)
+        draw.line((x-8,dim_y+8,x+8,dim_y-8),fill=ink,width=3)
+    draw.line((left,dim_y,right,dim_y),fill=ink,width=2)
+    text = f'方形塔基 {base_size:.0f} × {base_size:.0f} mm'
+    font = caption_font(27)
+    width = draw.textlength(text,font=font)
+    draw.text(((left+right-width)/2,dim_y+15),text,font=font,fill=ink)
+    origin = (230, picture.height-140)
+    for end, caption in (((130,origin[1]),'+Y'),((origin[0],origin[1]-100),'+X')):
+        draw.line((origin,end),fill=ink,width=4)
+        draw.ellipse((end[0]-4,end[1]-4,end[0]+4,end[1]+4),fill=ink)
+        draw.text((end[0]-44 if caption == '+Y' else end[0]+10,end[1]-15),caption,font=caption_font(24),fill=ink)
+    picture.save(path)
+
+
+def carriage_context(parts):
+    """Isolate the moving wrap frame and its local fixed guide interfaces."""
+    moving = [part for part in parts if '/carriage/' in part[1]]
+    if not moving:
+        raise ValueError('Moving carriage is missing from the assembly')
+    bounds = [shape.moved(loc).BoundingBox() for shape, _, loc, _ in moving]
+    zmin, zmax = min(b.zmin for b in bounds), max(b.zmax for b in bounds)
+    clip = cq.Workplane('XY').box(2400, 2400, zmax-zmin+180).translate(
+        (TOWER_CENTRE_X, 0, (zmin+zmax)/2)).val()
+    context = list(moving)
+    for shape, name, loc, color in parts:
+        if '/tower/' not in name:
+            continue
+        if not any(tag in name for tag in ('tower_rhs_columns', 'guide', 'locking', 'rack')):
+            continue
+        cut = shape.moved(loc).intersect(clip)
+        if cut.Solids():
+            context.append((cut, name, cq.Location(), color))
+    target = (TOWER_CENTRE_X, 0, (zmin+zmax)/2)
+    scale = max(620, (zmax-zmin)*0.72)
+    return context, target, scale
+
+
+def render_tower_joints(parts, output):
+    mast = []
+    chord_levels = []
+    for shape, name, loc, color in parts:
+        if '/tower/' not in name:
+            continue
+        part = (shape, name, loc, color)
+        mast.append(part)
+        if name.endswith('/tower_horizontal_rings'):
+            chord_levels = sorted({round(s.Center().z, 5) for s in shape.moved(loc).Solids()})
+
+    bay_centres = [(lo+hi)/2 for lo,hi in zip(chord_levels, chord_levels[1:])]
+    bay_z = min(bay_centres, key=lambda z: abs(z-HINGE_Z))
+    mast_scene = actors(mast)
+    # A slightly oblique view picks out the front gussets against the rear face.
+    render(mast_scene, output/'tower_v_detail.png', (5060,-60,bay_z-80),
+           (85,0,bay_z), 196, (1480,900))
+    width, height = 840, 860
+    header = 150
+    picture = Image.new('RGB', (2*width, height+header), '#F8FAFB')
+    with TemporaryDirectory(dir=output) as directory:
+        view = Path(directory) / 'panel.png'
+        render(mast_scene, view, (5000,0,bay_z), (85,0,bay_z), 342, (width,height))
+        with Image.open(view) as panel:
+            picture.paste(panel, (0, header))
+        carriage, target, carriage_scale = carriage_context(parts)
+        render(actors(carriage), view, (target[0]+1800,-2700,target[2]+800),
+               target, carriage_scale, (width,height))
+        with Image.open(view) as panel:
+            picture.paste(panel, (width, header))
+    draw = ImageDraw.Draw(picture)
+    draw.text((48,25), '固定塔架与随动滑架', font=caption_font(40), fill='#263C48')
+    draw.text((50,97), '塔面正视 · V 形斜撑与中央节点板', font=caption_font(25), fill='#465E6C')
+    draw.text((width+38,97), '包塔框架 · 导向滑靴与锁定接口', font=caption_font(25), fill='#465E6C')
+    draw.line((width,header,width,picture.height), fill='#CED7DB', width=2)
+    picture.save(output/'tower_joints.png')
+
+
+def render_details(parts, output):
+    carriage, target, scale = carriage_context(parts)
+    render(actors(carriage), output/'carriage_detail.png',
+           (target[0]+1800,-2700,target[2]+800), target, scale, (1800,1500))
+    label(output/'carriage_detail.png', '包塔随动滑架', '双臂驱动随框架升降；滑靴导向、插销锁定接口')
+
+    cassette = [part for part in parts if '/left_arm/' in part[1] and 'shell_buffer' in part[1]]
+    # A translucent, cropped piece of the actual tank keeps the two cylinder
+    # axes legible without hiding the full length of the buffer cassette.
+    tank_clip = cq.Workplane('XY').box(400,400,220).translate((BOOSTER_X,0,HINGE_Z)).val()
+    tank_parts = []
+    for shape, name, loc, color in parts:
+        if name.endswith('/booster_upper_tank'):
+            tank_parts.append((shape.moved(loc).intersect(tank_clip), name, cq.Location(), color))
+    buffer_scene = actors(cassette)
+    for actor in actors(tank_parts):
+        actor.GetProperty().SetOpacity(0.23)
+        buffer_scene.append(actor)
+    target = (BOOSTER_X, 105, HINGE_Z+5)
+    render(buffer_scene, output/'buffer_detail.png', (BOOSTER_X+1100,-1700,HINGE_Z+650),
+           target, 300, (1800,1150))
+    label(output/'buffer_detail.png', '500 mm 长条凸弧缓冲盒', '轴沿 +X · YZ 截面 R100 · 壳体半透明显示名义切点')
+
+
+def main():
+    output = ROOT / 'exports'
+    output.mkdir(exist_ok=True)
+    parts = list(build('parallel'))
+    scene = actors(parts)
+    centre_z = TOWER_HEIGHT / 2
+    scale = centre_z + 350
+    render(scene, output/'overview.png', (4400,-5700,centre_z+1750), (550,0,centre_z), centre_z+500, (1800,2200))
+    label(output/'overview.png', '一级助推器回收概念', '75% 塔高落座 · 包塔滑架 · 长条凸弧侧向缓冲')
+    render(scene, output/'side.png', (670,-7000,centre_z), (670,0,centre_z), scale, (1800,2200))
+    label(output/'side.png', '回收侧视与塔高', '整箭高度自地面基准计，上面级仅计入尺寸')
+    annotate_height(output/'side.png', centre_z, scale)
+    # +X camera looks towards the tower along -X. Both load pins are visible
+    # simultaneously on either side of the shell, directly above the rails.
+    # Remove the foreground halves of the arms at the pin-axis plane.
+    # This is a genuine solid section, exposing the otherwise hidden tangency.
+    section_box = cq.Workplane('XY').box(230,2000,1500).translate((BOOSTER_X-115,0,HINGE_Z)).val()
+    detail_parts = []
+    for shape, name, loc, color in parts:
+        if '/tower/' in name or '/carriage/' in name:
+            continue
+        if '_arm/' in name:
+            world = shape.moved(loc)
+            if hasattr(world, 'val'):
+                world = world.val()
+            cut = world.intersect(section_box)
+            if not cut.Solids():
+                continue
+            detail_parts.append((cut,name,cq.Location(),color))
+        else:
+            detail_parts.append((shape,name,loc,color))
+    detail_scene = actors(detail_parts)
+    detail_z = HINGE_Z + 70
+    detail_scale = 235
+    render(detail_scene, output/'catch_detail.png', (6000,0,detail_z), (BOOSTER_X,0,detail_z), detail_scale, (1800,1300))
+    label(output/'catch_detail.png', '竖向承托与侧向缓冲', '沿销轴中心剖切抱臂，朝塔架观察')
+    annotate_contacts(output/'catch_detail.png', detail_z, detail_scale)
+    # Include the entire broad square foundation and the mechanism reach.
+    # Looking down from +Z with +X upwards places +Y on the left.
+    base_center_x, base_size = TOWER_CENTRE_X, TOWER_BASE_WIDTH
+    plan_centre_x, plan_scale = 500.0, 1450.0
+    render(scene, output/'plan.png', (plan_centre_x,0,6500), (plan_centre_x,0,1200), plan_scale, (1900,2200), up=(1,0,0))
+    label(output/'plan.png', '俯视 · 平行捕获姿态', '实体 CAD 装配 / 正交投影')
+    annotate_plan(output/'plan.png',plan_centre_x,plan_scale,base_center_x,base_size)
+    render_tower_joints(parts, output)
+    render_details(parts, output)
+    print('Rendered overview, side, catch_detail, plan, tower_v_detail, tower_joints, carriage_detail and buffer_detail PNGs.')
+
+
+if __name__ == '__main__':
+    main()

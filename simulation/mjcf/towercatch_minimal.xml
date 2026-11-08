@@ -1,0 +1,64 @@
+<mujoco model="towercatch_minimal">
+  <!--
+    符号与几何约定（改动前请先读，tests/test_mjcf_geometry.py 与 `towercatch preflight` 会检查）
+    1. 两个臂关节的正方向都是"张开"：q 增大 = 臂尖远离火箭中心线，q 减小 = 闭合。
+       左臂 axis=+Z，右臂 axis=-Z（镜像），因此 q_left = q_right 即对称动作，传感器符号一致。
+    2. q = 0 时两臂与 +X 平行（近似平行的捕获姿态）。此时 pad 内表面到中心线 0.130 m，
+       火箭半径 0.125 m，每侧留 5 mm 间隙；pad 与圆柱相切的闭合角约 -0.005 rad，所以关节下限为 -0.15。
+    3. 火箭初始 x 与 pad 长度方向中心对齐（0.18 + 1.08 = 1.26 m），接触点落在 pad 中部而不是末端。
+    4. 关键帧 open（q=0.35 张开，留出下降空间）和 parallel（q=0）都无初始接触。
+    5. 力矩上限 120 N·m、摩擦 0.8 等数值只是首轮占位值，尚未经过材料试验确认。
+  -->
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic" iterations="80"/>
+  <visual><global offwidth="1280" offheight="800"/></visual>
+  <default>
+    <joint damping="1.0" armature="0.02" limited="true"/>
+    <geom condim="4" friction="0.8 0.01 0.001" solref="0.01 1" solimp="0.95 0.99 0.001"/>
+  </default>
+  <worldbody>
+    <light pos="0 -2 5" dir="0 0 -1" diffuse="0.8 0.8 0.8"/>
+    <camera name="overview" pos="3 -4 3" xyaxes="0.8 0.6 0 -0.3 0.4 0.86"/>
+    <geom name="ground" type="plane" size="5 5 0.1" rgba="0.85 0.87 0.9 1"/>
+    <body name="tower" pos="0 0 0.9">
+      <geom type="box" size="0.18 0.45 0.9" rgba="0.25 0.3 0.36 1" contype="0" conaffinity="0"/>
+    </body>
+    <body name="arm_left_root" pos="0.18 0.183 1.0">
+      <joint name="arm_left_hinge" type="hinge" axis="0 0 1" range="-0.15 0.65"/>
+      <geom name="arm_left_beam" type="capsule" fromto="0 0 0 1.45 0 0" size="0.045" mass="5" rgba="0.25 0.48 0.72 1"/>
+      <geom name="pad_left_collision" type="box" pos="1.08 -0.035 0" size="0.32 0.018 0.07" mass="0.2" rgba="0.9 0.55 0.2 1"/>
+      <site name="pad_left_site" type="box" pos="1.08 -0.035 0" size="0.33 0.025 0.08" rgba="0.9 0.55 0.2 0.2"/>
+    </body>
+    <body name="arm_right_root" pos="0.18 -0.183 1.0">
+      <joint name="arm_right_hinge" type="hinge" axis="0 0 -1" range="-0.15 0.65"/>
+      <geom name="arm_right_beam" type="capsule" fromto="0 0 0 1.45 0 0" size="0.045" mass="5" rgba="0.25 0.48 0.72 1"/>
+      <geom name="pad_right_collision" type="box" pos="1.08 0.035 0" size="0.32 0.018 0.07" mass="0.2" rgba="0.9 0.55 0.2 1"/>
+      <site name="pad_right_site" type="box" pos="1.08 0.035 0" size="0.33 0.025 0.08" rgba="0.9 0.55 0.2 0.2"/>
+    </body>
+    <body name="rocket" pos="1.26 0 1.35">
+      <freejoint name="rocket_free"/>
+      <inertial pos="0 0 0" mass="12" diaginertia="4.05 4.05 0.094"/>
+      <geom name="rocket_cylinder" type="cylinder" size="0.125 1.0" mass="0" rgba="0.72 0.75 0.79 1"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="motor_left" joint="arm_left_hinge" ctrllimited="true" ctrlrange="-120 120" forcelimited="true" forcerange="-120 120"/>
+    <motor name="motor_right" joint="arm_right_hinge" ctrllimited="true" ctrlrange="-120 120" forcelimited="true" forcerange="-120 120"/>
+  </actuator>
+  <sensor>
+    <touch name="touch_left" site="pad_left_site"/>
+    <touch name="touch_right" site="pad_right_site"/>
+    <jointpos name="q_left" joint="arm_left_hinge"/>
+    <jointpos name="q_right" joint="arm_right_hinge"/>
+    <jointvel name="dq_left" joint="arm_left_hinge"/>
+    <jointvel name="dq_right" joint="arm_right_hinge"/>
+    <framepos name="rocket_pos" objtype="body" objname="rocket"/>
+    <framequat name="rocket_quat" objtype="body" objname="rocket"/>
+    <framelinvel name="rocket_linvel" objtype="body" objname="rocket"/>
+    <frameangvel name="rocket_angvel" objtype="body" objname="rocket"/>
+  </sensor>
+  <keyframe>
+    <key name="open" qpos="0.35 0.35 1.26 0 1.35 1 0 0 0"/>
+    <key name="parallel" qpos="0 0 1.26 0 1.35 1 0 0 0"/>
+  </keyframe>
+</mujoco>

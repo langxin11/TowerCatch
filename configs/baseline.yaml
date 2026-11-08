@@ -1,0 +1,67 @@
+# TowerCatch 基准配置。所有数值参数放这里，不要散落在控制代码里。
+# 字段名带单位后缀：_s 秒, _N 牛, _Nm 牛米, _m 米, _rad 弧度, _radps 弧度/秒, _mm 毫米。
+# 命令行可临时覆盖：  towercatch run --set controller.type=position --set contact.mu=0.5
+# 注意：几何、质量、力矩上限等以 MJCF 为准（单一数据源），这里不重复。
+
+model:
+  mjcf: simulation/mjcf/towercatch_minimal.xml
+  keyframe: open          # 初始关键帧：open（张开）或 parallel（q=0）
+  timestep_s: null        # null = 沿用 MJCF 的 timestep；做时间步长收敛性检验时覆盖
+
+scenario:
+  label: m2_symmetric
+  duration_s: 4.0
+  rocket_offset_m: [0.0, 0.0, 0.0]        # 火箭相对 MJCF 初始位置的偏移（世界系）
+  rocket_init_vel_mps: [0.0, 0.0, 0.0]    # 火箭初速度（世界系）
+  slip_tolerance_m: 0.005                 # 判定"保持住"允许的最大下滑
+  creep_tolerance_mps: 0.002              # 末 0.1 s 平均下滑速度上限；防止慢蠕滑在短时长运行中被误判为保持
+
+# 对 pad-火箭接触对的运行时覆盖（用于参数扫描）；null = 沿用 MJCF。
+# 注意：两个 geom 都会被设置，MuJoCo 对 solref 取加权平均、对摩擦取最大值。
+contact:
+  mu: null                # 滑动摩擦系数；需材料试验确认
+  solref: null            # [timeconst, dampratio]；"被动缓冲"可通过更软的 solref 近似
+  solimp: null            # [dmin, dmax, width, midpoint, power]
+
+# 吊载（无人机吊绳）模型：只在火箭质心施加竖直向上的张力，不引入水平约束。
+hoist:
+  enabled: true
+  transfer_fraction: 0.0  # 0 = 吊绳始终承担全部重量（第一阶段：只研究侧向接触与冲击）
+                          # 1 = 双臂夹持后吊绳卸载为零（需通过 preflight 的摩擦承载检查）
+  ready_force_N: 40.0     # 两侧法向力都达到该值并保持 ready_hold_s 后才开始卸载
+  ready_hold_s: 0.2
+  transfer_time_s: 1.0    # 卸载过程时长（smoothstep）
+
+controller:
+  type: admittance        # position（A：位置闭合基线） | admittance（C：主动导纳）
+  kp_Nm_per_rad: 2000.0
+  kd_Nms_per_rad: 100.0
+  lever_arm_m: 1.08       # 臂根到接触点的距离；preflight 会与 MJCF 交叉检查
+  torque_limit_Nm: 120.0  # 不得超过 MJCF actuator 的 ctrlrange
+  q_open_rad: 0.35        # 初始/退让张开角，需与关键帧 open 一致
+  q_final_rad: -0.05      # 位置闭合的终点指令（越过接触角 -0.0046，夹持力≈kp·Δq/L≈86 N）
+  start_delay_s: 0.2
+  approach_speed_fast_radps: 0.6
+  approach_speed_slow_radps: 0.1    # 进入 q_slow 区后的慢速接近，决定首次接触冲击
+  q_slow_rad: 0.08
+  force_target_N: 60.0              # 每侧目标法向力（导纳控制）
+  force_ramp_s: 0.5                 # 目标力上升时间，限制力上升率
+  contact_threshold_N: 1.0
+  admittance:
+    mass_kg: 5.0                    # 虚拟质量：m*delta'' + b*delta' + k*delta = F_meas - F_des
+    damping_Nsm: 100.0
+    stiffness_Npm: 0.0              # 0 = 力误差积分作用，稳态力无静差
+    delta_max_m: 0.08               # 位移限幅；须 >= 目标力·L²/kp，否则目标力不可达（preflight 检查）
+  safety:
+    force_trip_N: 200.0             # 超过则该侧闩锁并张开退让
+    q_min_rad: -0.15                # 应与 MJCF 关节范围一致
+    q_max_rad: 0.65
+
+# preflight 判据
+preflight:
+  safety_factor: 1.5                # 摩擦承载安全系数（动载、垫材压缩、姿态扰动）
+  min_clearance_mm: 1.0             # 初始姿态下 pad 与火箭的最小间隙
+  min_open_clearance_mm: 100.0      # 张开姿态每侧下降空间
+  pad_margin_mm: 100.0              # 接触点距 pad 两端的最小余量
+  min_slip_allowance_m: 0.5         # 火箭底部离地高度（用于避免地面托底的假阳性）
+  max_impact_speed_mps: 0.3         # 慢速接近阶段 pad 的最大线速度

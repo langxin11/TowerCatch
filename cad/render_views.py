@@ -298,9 +298,9 @@ def render_root_detail(parts, output):
     for index,(position,caption) in enumerate(views):
         offset=index*width
         draw.text((offset+35,137),caption,font=caption_font(26),fill='#304957')
-        tags = [('left_root_deep_heel','随臂旋转：下同轴轴套与根部立柱',(offset+25,header+695),'#A06316'),
-                ('left_root_diagonal_brace','随臂旋转：根部三角下斜撑',(offset+690,header+695),'#A06316'),
-                ('left_hinge_hub','双联耳板转毂（上接上轴承座）',(offset+35,header+65),'#A06316'),
+        tags = [('left_root_deep_heel','随臂旋转：下部框架承重过渡座',(offset+25,header+695),'#A06316'),
+                ('left_root_diagonal_brace','随臂旋转：根部三角下斜撑（含端套）',(offset+670,header+695),'#A06316'),
+                ('left_hinge_hub','臂根动力/圆杆承插过渡座',(offset+35,header+65),'#A06316'),
                 ('drive_left_upper_bearing_mount','滑架上横梁同轴轴承座',(offset+650,header+65),'#386F88'),
                 ('drive_left_frame_pillars','双后立柱 + 下推力轴承座（旁路电机）',(offset+25,header+775),'#386F88')]
         for name,text,anchor,ink in tags:

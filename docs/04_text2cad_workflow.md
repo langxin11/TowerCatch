@@ -4,7 +4,7 @@
 
 本台架采用双接头落座、包塔随动滑架和长条凸弧侧向缓冲。方案受公开回收场景启发，不代表 SpaceX 实际机构或尺寸；结构强度、提升驱动及缓冲材料性能尚未验证。
 
-打开 [落座总装](../cad/exports/TowerCatch_parallel.step) 检查承力接头与顶轨。两臂平行，支脚平底搭在轨面上，助推器最低点距地面 987.5 mm。[张开总装](../cad/exports/TowerCatch_open.step) 中两臂各张开 0.35 rad，助推器比落座位置高 120 mm。两份 STEP 均有同名 GLB 供旋转查看；两姿态的滑架均位于同一接载高度。
+按[本地生成总装](#本地生成总装)的步骤导出两种姿态。落座时两臂平行，支脚平底搭在轨面上，助推器最低点距地面 987.5 mm。张开时两臂各张开 0.35 rad，助推器比落座位置高 120 mm。两姿态的滑架均位于同一接载高度。
 
 [总览](../cad/exports/overview.png) ｜ [侧视](../cad/exports/side.png) ｜ [接头与轨面局部](../cad/exports/catch_detail.png) ｜ [俯视](../cad/exports/plan.png) ｜ [偏移俯视](../cad/exports/offset_plan.png) ｜ [V 形塔面近景](../cad/exports/tower_v_detail.png) ｜ [塔架与滑架](../cad/exports/tower_joints.png) ｜ [包塔滑架近景](../cad/exports/carriage_detail.png) ｜ [长条缓冲盒近景](../cad/exports/buffer_detail.png)
 
@@ -90,13 +90,24 @@
 | bearing_rail | −100…100 | −22…22 | −6…6 |
 | shell_buffer | −250…250 | 约 −8.04…8.04 | −32.5…32.5 |
 
-从仓库根目录执行（Windows PowerShell）：
+### 本地生成总装
+
+首次使用时，在仓库根目录用 Windows PowerShell 创建 CAD 环境并安装依赖。
 
 ```powershell
 uv venv --python 3.12 cad/.venv
 uv pip install --python cad/.venv/Scripts/python.exe -r cad/requirements.txt
-cad/.venv/Scripts/python.exe cad/assembly.py
-cad/.venv/Scripts/python.exe cad/render_views.py
 ```
 
-已有 CAD 环境时直接执行最后两行。Linux 解释器路径为 `cad/.venv/bin/python`。重新导出会覆盖 `cad/exports/` 中对应文件；检查输出应与当前源码一致。
+CAD 环境就绪后，运行装配脚本。它会检查几何配合，并将两种姿态写入本地 `cad/exports/`。
+
+```powershell
+cad/.venv/Scripts/python.exe cad/assembly.py
+```
+
+| 姿态 | STEP 装配 | GLB 三维预览 |
+| --- | --- | --- |
+| 落座 | `TowerCatch_parallel.step` | `TowerCatch_parallel.glb` |
+| 张开 | `TowerCatch_open.step` | `TowerCatch_open.glb` |
+
+再次导出会覆盖上述本地文件。仓库随附 10 张 PNG 预览图，修改模型后可运行 `cad/.venv/Scripts/python.exe cad/render_views.py` 更新全部视图。Linux 环境使用 `cad/.venv/bin/python`。

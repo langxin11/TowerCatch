@@ -12,24 +12,32 @@ TowerCatch 是一套塔式助推器回收台架的简化模型。目前主要调
 | --- | --- |
 | 塔架、滑架和双臂的位置 | [总览图](cad/exports/overview.png) · [俯视图](cad/exports/plan.png) |
 | 空间桁架抱臂根部与滑架上下同轴承重关系 | [臂根空间桁架与承重座近景](cad/exports/root_detail.png) · [包塔滑架近景](cad/exports/carriage_detail.png) |
-| 落座时支脚和轨怎么接触 | [接头局部图](cad/exports/catch_detail.png) · [偏移俯视图](cad/exports/offset_plan.png) · [落座总装 STEP](cad/exports/TowerCatch_parallel.step) · [三维预览 GLB](cad/exports/TowerCatch_parallel.glb) |
-| 开臂后给助推器留出多少空间 | [张开总装 STEP](cad/exports/TowerCatch_open.step) · [三维预览 GLB](cad/exports/TowerCatch_open.glb) |
+| 落座时支脚和轨怎么接触 | [接头局部图](cad/exports/catch_detail.png) · [偏移俯视图](cad/exports/offset_plan.png) · [生成落座总装（STEP / GLB）](#本地生成总装) |
+| 开臂后给助推器留出多少空间 | [生成张开总装（STEP / GLB）](#本地生成总装) |
 | 名义尺寸、坐标和零件原点 | [CAD 装配说明](docs/04_text2cad_workflow.md) |
 
 ## 修改模型
 
 从 [几何参数](cad/catch_geometry.py) 修改塔高、轨面位置或箭体尺寸。各零件的形状在 `cad/` 下定义，[装配脚本](cad/assembly.py) 负责放置零件并检查接头与轨面搭接、滑架行程和干涉。修改尺寸后，重新生成总装和预览图，再对照张开与落座两种姿态检查。
 
-在项目根目录运行以下 Windows PowerShell 命令。首次使用需要 Python 3.12 和 uv。
+### 本地生成总装
+
+首次使用需要 Python 3.12 和 uv。在项目根目录用 Windows PowerShell 创建 CAD 环境并安装依赖。
 
 ```powershell
 uv venv --python 3.12 cad/.venv
 uv pip install --python cad/.venv/Scripts/python.exe -r cad/requirements.txt
-cad/.venv/Scripts/python.exe cad/assembly.py
-cad/.venv/Scripts/python.exe cad/render_views.py
 ```
 
-Git 保存参数化源码、两种姿态的总装和预览图，便于直接打开评审。单个零件的 STEP 和 STL 会随总装生成在 `cad/exports/parts/`。
+运行装配脚本，一次生成落座与张开两种姿态。
+
+```powershell
+cad/.venv/Scripts/python.exe cad/assembly.py
+```
+
+在本地 `cad/exports/` 中，落座总装为 `TowerCatch_parallel.step` 和 `TowerCatch_parallel.glb`，张开总装为 `TowerCatch_open.step` 和 `TowerCatch_open.glb`。独立零件随总装生成在 `cad/exports/parts/`。
+
+仓库保留 10 张 PNG 预览图，可直接查看。修改模型后，运行 `cad/.venv/Scripts/python.exe cad/render_views.py` 更新预览图。
 
 ## 运行早期夹持仿真
 

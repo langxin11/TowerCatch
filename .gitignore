@@ -14,6 +14,10 @@ Thumbs.db
 /outputs/
 /data/raw/
 
-# 独立零件按需导出；旧版夹持垫仅供本地对照
+# 本地 CAD 总装、独立零件及旧版夹持垫
+/cad/exports/TowerCatch_parallel.step
+/cad/exports/TowerCatch_parallel.glb
+/cad/exports/TowerCatch_open.step
+/cad/exports/TowerCatch_open.glb
 /cad/exports/parts/
 /cad/exports/legacy_shell_clamp/

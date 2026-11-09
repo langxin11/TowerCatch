@@ -92,6 +92,98 @@ def check_arm_sweep(groups):
         check_tower_joints(assembly, check_fixed=False)
 
 
+def check_root_joints(side, parts):
+    """Check that each new plate touches its intended rotating neighbours face-to-face."""
+    heel = parts[f"{side}_root_deep_heel"]
+    brace = parts[f"{side}_root_diagonal_brace"]
+    chord = parts[f"{side}_lower_chord"]
+    web = parts[f"{side}_perforated_structural_web"]
+    for plate in (heel, brace):
+        if not plate.isValid() or len(plate.Solids()) != 1:
+            raise ValueError(f"{side} reinforcement is not a valid solid")
+        for name, peer in parts.items():
+            if peer is plate or plate.BoundingBox().wrapped.Distance(peer.BoundingBox().wrapped) > 1e-6:
+                continue
+            if sum(s.Volume() for s in plate.intersect(peer).Solids()) > 1e-4:
+                raise ValueError(f"{side} reinforcement overlaps {name}")
+    for label, a, b in (("heel/web", heel, web), ("heel/chord", heel, chord),
+                        ("brace/chord", brace, chord), ("heel/brace", heel, brace)):
+        joined = a.fuse(b)
+        area = (a.Area() + b.Area() - joined.Area()) / 2
+        if len(joined.Solids()) != 1 or area < 1e-4:
+            raise ValueError(f"{side} root joint {label} has no common face")
+        print(f"{side} root {label}: common face {area:.2f} mm²")
+
+
+def nearest_clearance(shape, obstacles):
+    """Use bounding-box distance as a lower bound; return the nearest exact solid distance."""
+    bounds = shape.BoundingBox().wrapped
+    candidates = sorted((bounds.Distance(box), i) for i, (_, _, box) in enumerate(obstacles))
+    nearest, nearest_name = math.inf, None
+    for lower_bound, i in candidates:
+        if lower_bound >= nearest:
+            break
+        name, peer, _ = obstacles[i]
+        distance = shape.distance(peer)
+        if distance < nearest:
+            nearest, nearest_name = distance, name
+    return nearest, nearest_name
+
+
+def check_root_sweep(groups):
+    """Verify coaxial bearing clearances and bound cantilevered root sweep through full opening."""
+    def obstacles(group):
+        result = []
+        for shape, name, loc, _ in group:
+            solid = shape.moved(loc)
+            result.append((name.rsplit("/", 1)[-1], solid, solid.BoundingBox().wrapped))
+        return result
+
+    tower, carriage, rocket = (obstacles(groups[k]) for k in ("tower", "carriage", "rocket"))
+    carriage_by_name = {n: s for n, s, _ in carriage}
+    steps = 12
+    coaxial_mask = cq.Solid.makeCylinder(68.1, 300, cq.Vector(0, 0, -250))
+    for side, sign in (("left", 1), ("right", -1)):
+        parts = {n: s for n, s, _ in obstacles(groups[f"{side}_arm"])}
+        check_root_joints(side, parts)
+        heel = parts[f"{side}_root_deep_heel"]
+        brace = parts[f"{side}_root_diagonal_brace"]
+        # Coaxial collar (r<=64 mm) is rotationally invariant; check its 1 mm bearing gap.
+        lower_bearing = carriage_by_name[f"drive_{side}_lower_bearing_ring"]
+        upper_bearing = carriage_by_name[f"drive_{side}_upper_bearing_ring"]
+        placed_heel = heel.moved(cq.Location((HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z)))
+        placed_bolt = parts[f"{side}_hub_bolt_01"].moved(cq.Location((HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z)))
+        lower_gap = placed_heel.distance(lower_bearing)
+        upper_gap = placed_bolt.distance(upper_bearing)
+        if not (math.isclose(lower_gap, 1.0, abs_tol=1e-4) and math.isclose(upper_gap, 1.0, abs_tol=1e-4)):
+            raise ValueError(f"{side} coaxial bearing gaps: lower={lower_gap:.3f} mm, upper={upper_gap:.3f} mm")
+        print(f"{side} coaxial frame bearings: lower gap {lower_gap:.2f} mm, upper gap {upper_gap:.2f} mm")
+
+        root = cq.Compound.makeCompound([heel.cut(coaxial_mask), brace])
+        box = root.BoundingBox()
+        radius = math.hypot(max(abs(box.xmin), abs(box.xmax)), max(abs(box.ymin), abs(box.ymax)))
+        # Any point moves at most this chord length from its nearest sampled pose.
+        angular_allowance = 2 * radius * math.sin(OPEN_ANGLE_RAD / (4 * steps))
+        minimum = {k: (math.inf, None) for k in ("tower", "carriage", "booster")}
+        for i in range(steps + 1):
+            fraction = i / steps
+            rotation = cq.Location((HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z), (0, 0, sign),
+                                   math.degrees(OPEN_ANGLE_RAD * fraction))
+            moved = root.moved(rotation)
+            # Query in the rocket's frame so the fixed B-reps and their bounds can be reused.
+            relative = moved.translate((-BOOSTER_X, 0, -SEATED_BOOSTER_Z - OPEN_LIFT_MM*fraction))
+            for kind, part, peers in (("tower", moved, tower), ("carriage", moved, carriage),
+                                      ("booster", relative, rocket)):
+                gap, name = nearest_clearance(part, peers)
+                if gap < minimum[kind][0]:
+                    minimum[kind] = (gap, name)
+        for kind, (gap, name) in minimum.items():
+            allowance = angular_allowance + (OPEN_LIFT_MM/(2*steps) if kind == "booster" else 0.0)
+            if gap <= allowance:
+                raise ValueError(f"{side} root: clearance to {name} unresolved between sampled poses")
+            print(f"{side} root vs {kind} ({name}): sampled {gap:.2f} mm, sweep bound {gap-allowance:.2f} mm")
+
+
 def check_tower_joints(assembly, *, check_fixed=True):
     """Check the arms against the tower, carriage and complete booster, plus lattice joints."""
     lattice = {"tower_diagonal_braces", "tower_joint_tabs", "tower_joint_fasteners",
@@ -118,7 +210,9 @@ def check_tower_joints(assembly, *, check_fixed=True):
     if not arms:
         raise ValueError("Moving arm geometry missing from assembly")
     fixed_pairs = combinations(lattice_solids, 2) if check_fixed else ()
-    pairs = chain(fixed_pairs, product(solids, arms), product(booster, arms))
+    left = [part for part in arms if part[0].startswith("left_")]
+    right = [part for part in arms if part[0].startswith("right_")]
+    pairs = chain(fixed_pairs, product(solids, arms), product(booster, arms), product(left, right))
     candidates = 0
     for (name, solid, a, checked), (other, peer, b, other_checked) in pairs:
         if not (checked or other_checked):
@@ -224,6 +318,7 @@ def export():
     check_seats(parallel)
     check_carriage_geometry()
     check_arm_sweep(groups)
+    check_root_sweep(groups)
     parts_dir = EXPORTS / "parts"
     parts_dir.mkdir(parents=True, exist_ok=True)
     for pose, assembly in (("parallel", parallel), ("open", opened)):

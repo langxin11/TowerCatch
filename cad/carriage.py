@@ -129,32 +129,67 @@ def carriage_parts(lock_engaged=True):
         yield f"carriage_{side}_lock_actuator", barrel.fuse(cap), DARK
 
         y = sign * HINGE_OFFSET_Y
-        interface_top = HINGE_Z - 50
-        flange_bottom = interface_top - 134
-        # Only a 30 mm high saddle and 10 mm mounting plate separate the
-        # lower moving crossbeam from the drive flange: no ground pedestal.
+        # Three-level coaxial hinge support tied to BOTH carriage crossbeams:
+        # 1. Lower frame pedestal + lower radial/thrust journal (Z_local = -224..-172)
+        # 2. Coaxial slew drive motor + rear structural load pillars (Z_local = -210..-50)
+        # 3. Upper frame bearing housing on the upper crossbeam (Z_local = +94..+150)
         yield f"drive_{side}_short_support", _tube(HINGE_X, y, HINGE_Z - 224,
-                                                    100, 110, 30, 6), FRAME
-        yield f"drive_{side}_mount_plate", _box(HINGE_X, y, flange_bottom - 5,
-                                                132, 142, 10), EDGE
-        can = cq.Solid.makeCylinder(57, 104, cq.Vector(HINGE_X, y, flange_bottom + 10))
+                                                    116, 120, 6, 10), FRAME
+        yield f"drive_{side}_mount_plate", _box(HINGE_X, y, HINGE_Z - 214,
+                                                132, 142, 8), EDGE
+        lower_journal = (cq.Solid.makeCylinder(44, 38, cq.Vector(HINGE_X, y, HINGE_Z - 210))
+                         .fuse(cq.Solid.makeCylinder(56, 10, cq.Vector(HINGE_X, y, HINGE_Z - 210)))
+                         .clean())
+        yield f"drive_{side}_lower_bearing_ring", lower_journal, STEEL
+
+        lower_flange = cq.Solid.makeCylinder(58, 10, cq.Vector(HINGE_X, y, HINGE_Z - 172))
+        upper_flange = cq.Solid.makeCylinder(68, 10, cq.Vector(HINGE_X, y, HINGE_Z - 70))
+        yield f"drive_{side}_flanges", _compound([lower_flange, upper_flange]), STEEL
+
+        can = cq.Solid.makeCylinder(54, 92, cq.Vector(HINGE_X, y, HINGE_Z - 162))
         yield f"drive_{side}_motor_body", can, CHARCOAL
-        yield f"drive_{side}_flanges", _compound([
-            cq.Solid.makeCylinder(66, 10, cq.Vector(HINGE_X, y, z))
-            for z in (flange_bottom, interface_top - 20)]), STEEL
-        service = _box(HINGE_X, y + 65 * sign, flange_bottom + 47, 48, 28, 54)
+
+        # Twin rear structural pillars + top bridge tie the upper bearing datum
+        # (Z_local = -60) directly down to the lower frame mount plate (Z_local = -210),
+        # bypassing the motor casing for radial/overturning reactions.
+        pillar_l = _box(HINGE_X - 57, y - 63.5, HINGE_Z - 135, 18, 15, 150)
+        pillar_r = _box(HINGE_X - 57, y + 63.5, HINGE_Z - 135, 18, 15, 150)
+        bridge = _box(HINGE_X - 38, y, HINGE_Z - 65, 56, 142, 10)
+        pillars = pillar_l.fuse(pillar_r, bridge).clean().cut(upper_flange)
+        yield f"drive_{side}_frame_pillars", pillars, FRAME
+
+        service = _box(HINGE_X, y + 60 * sign, HINGE_Z - 116, 44, 24, 48)
         yield f"drive_{side}_service_box", service.cut(can), FRAME
         yield f"drive_{side}_cooling_bands", _compound([
-            cq.Workplane("XY").circle(59).circle(57).extrude(3)
-            .translate((HINGE_X, y, flange_bottom + 28 + 11 * i)).val().cut(service)
+            cq.Workplane("XY").circle(56).circle(54).extrude(3)
+            .translate((HINGE_X, y, HINGE_Z - 148 + 10 * i)).val().cut(service)
             for i in range(7)]), DARK
         yield f"drive_{side}_interface", cq.Solid.makeCylinder(
-            45, 10, cq.Vector(HINGE_X, y, interface_top - 10)), ACCENT
+            45, 10, cq.Vector(HINGE_X, y, HINGE_Z - 60)), ACCENT
+
+        # Upper bearing clevis housing bolted to the underside of the upper crossbeam
+        # (UPPER_FRAME_Z - 30 = HINGE_Z + 150), forming a 350 mm vertical bearing couple.
+        upper_plate = _box(HINGE_X, y, HINGE_Z + 143, 128, 136, 14)
+        upper_cup = (cq.Workplane("XY").workplane(offset=HINGE_Z + 96)
+                     .center(HINGE_X, y).circle(68).circle(32).extrude(40).val())
+        rib_x = _box(HINGE_X, y, HINGE_Z + 122, 124, 14, 28).cut(
+            cq.Solid.makeCylinder(68, 44, cq.Vector(HINGE_X, y, HINGE_Z + 96)))
+        rib_y = _box(HINGE_X, y, HINGE_Z + 122, 14, 132, 28).cut(
+            cq.Solid.makeCylinder(68, 44, cq.Vector(HINGE_X, y, HINGE_Z + 96)))
+        upper_mount = upper_plate.fuse(upper_cup, rib_x, rib_y).clean()
+        yield f"drive_{side}_upper_bearing_mount", upper_mount, FRAME
+
+        upper_ring = (cq.Workplane("XY").workplane(offset=HINGE_Z + 94)
+                      .center(HINGE_X, y).circle(64).circle(32).extrude(2).val())
+        yield f"drive_{side}_upper_bearing_ring", upper_ring, STEEL
+
         yield f"drive_{side}_mount_bolts", _compound([
-            _bolt(HINGE_X + dx, y + dy, flange_bottom, 4, 6)
-            for dx in (-60, 60) for dy in (-58, 58)] + [
-            _bolt(HINGE_X + 53 * math.cos(t), y + 53 * math.sin(t), interface_top - 10, 4, 5)
-            for t in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4)]), STEEL
+            _bolt(HINGE_X + 58, y + dy, HINGE_Z - 210, 4, 6)
+            for dy in (-58, 58)] + [
+            _bolt(HINGE_X + 53 * math.cos(t), y + 53 * math.sin(t), HINGE_Z - 60, 4, 5)
+            for t in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4)] + [
+            _bolt(HINGE_X + dx, y + dy, HINGE_Z + 130, 4, 6)
+            for dx in (-54, 54) for dy in (-56, 56)]), STEEL
 
 
 def check_carriage_geometry():
@@ -203,9 +238,14 @@ def check_carriage_geometry():
         contacts.extend([
             ("carriage_wrap_frame", f"drive_{side}_short_support"),
             (f"drive_{side}_short_support", f"drive_{side}_mount_plate"),
-            (f"drive_{side}_mount_plate", f"drive_{side}_flanges"),
+            (f"drive_{side}_mount_plate", f"drive_{side}_lower_bearing_ring"),
+            (f"drive_{side}_lower_bearing_ring", f"drive_{side}_flanges"),
+            (f"drive_{side}_mount_plate", f"drive_{side}_frame_pillars"),
+            (f"drive_{side}_frame_pillars", f"drive_{side}_flanges"),
             (f"drive_{side}_flanges", f"drive_{side}_motor_body"),
             (f"drive_{side}_flanges", f"drive_{side}_interface"),
+            ("carriage_wrap_frame", f"drive_{side}_upper_bearing_mount"),
+            (f"drive_{side}_upper_bearing_mount", f"drive_{side}_upper_bearing_ring"),
             ("carriage_wrap_frame", f"carriage_{side}_lock_saddle"),
             (f"carriage_{side}_lock_saddle", f"carriage_{side}_lock_actuator"),
         ])

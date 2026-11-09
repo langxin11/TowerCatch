@@ -11,6 +11,7 @@ TowerCatch 是一套塔式助推器回收台架的简化模型。目前主要调
 | 想看什么 | 从哪里开始 |
 | --- | --- |
 | 塔架、滑架和双臂的位置 | [总览图](cad/exports/overview.png) · [俯视图](cad/exports/plan.png) |
+| 空间桁架抱臂根部与滑架上下同轴承重关系 | [臂根空间桁架与承重座近景](cad/exports/root_detail.png) · [包塔滑架近景](cad/exports/carriage_detail.png) |
 | 落座时支脚和轨怎么接触 | [接头局部图](cad/exports/catch_detail.png) · [偏移俯视图](cad/exports/offset_plan.png) · [落座总装 STEP](cad/exports/TowerCatch_parallel.step) · [三维预览 GLB](cad/exports/TowerCatch_parallel.glb) |
 | 开臂后给助推器留出多少空间 | [张开总装 STEP](cad/exports/TowerCatch_open.step) · [三维预览 GLB](cad/exports/TowerCatch_open.glb) |
 | 名义尺寸、坐标和零件原点 | [CAD 装配说明](docs/04_text2cad_workflow.md) |

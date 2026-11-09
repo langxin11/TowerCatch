@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from assembly import build, measure_seat
 from catch_geometry import (
-    BOOSTER_X, FULL_STACK_HEIGHT, HINGE_OFFSET_Y, HINGE_Z, RAIL_TOP_Z,
+    BOOSTER_X, FULL_STACK_HEIGHT, HINGE_OFFSET_Y, HINGE_X, HINGE_Z, RAIL_TOP_Z,
     SHELL_RADIUS, TOWER_HEIGHT, TOWER_CENTRE_X, TOWER_BASE_WIDTH,
 )
 
@@ -221,7 +221,7 @@ def render_details(parts, output):
     carriage, target, scale = carriage_context(parts)
     render(actors(carriage), output/'carriage_detail.png',
            (target[0]+1800,-2700,target[2]+800), target, scale, (1800,1500))
-    label(output/'carriage_detail.png', '包塔随动滑架', '双臂驱动随框架升降；滑靴导向、插销锁定接口')
+    label(output/'carriage_detail.png', '包塔随动滑架与上下同轴承重座', '上下横梁双轴承座 + 双后立柱分担承重 · 滑靴导向与插销锁定')
 
     cassette = [part for part in parts if '/left_arm/' in part[1] and 'shell_buffer' in part[1]]
     # A translucent, cropped piece of the actual tank keeps the two cylinder
@@ -239,6 +239,84 @@ def render_details(parts, output):
     render(buffer_scene, output/'buffer_detail.png', (BOOSTER_X+1100,-1700,HINGE_Z+650),
            target, 300, (1800,1150))
     label(output/'buffer_detail.png', '500 mm 长条凸弧缓冲盒', '轴沿 +X · YZ 截面 R100 · 壳体半透明显示名义切点')
+
+
+def render_root_detail(parts, output):
+    """Show the actual rotating root and the local non-rotating drive mount.
+
+    Crop copies of world solids only; the source assembly stays untouched.
+    The +Y camera puts the heel/diagonal in front of the drive, and the
+    orthographic side panel makes their shared attachment faces legible.
+    """
+    clip = cq.Workplane('XY').box(900, 380, 460).translate(
+        (HINGE_X+310, HINGE_OFFSET_Y+25, HINGE_Z-55)).val()
+    context, placed = [], {}
+    for shape, name, loc, color in parts:
+        leaf = name.rsplit('/', 1)[-1]
+        relevant = ('/left_arm/' in name or
+                    ('/carriage/' in name and
+                     (leaf.startswith('drive_left_') or leaf == 'carriage_wrap_frame')))
+        if not relevant:
+            continue
+        world = shape.moved(loc)
+        world = world.val() if hasattr(world, 'val') else world
+        placed[leaf] = world
+        cut = world.intersect(clip)
+        if cut.Solids():
+            context.append((cut, name, cq.Location(), color))
+    for required in ('left_root_deep_heel', 'left_root_diagonal_brace'):
+        if required not in placed:
+            raise ValueError(f'Missing rotating root component: {required}')
+    width, height, header, footer = 1200, 900, 180, 150
+    picture = Image.new('RGB', (width*2, height+header+footer), '#F8FAFB')
+    target = (HINGE_X+290, HINGE_OFFSET_Y, HINGE_Z-50)
+    scale = 310
+    views = [((target[0]+1100,target[1]+2400,target[2]+650), '斜视 · 空间桁架臂根与上下框架承重座'),
+             ((target[0],target[1]+3000,target[2]), '正侧视 · 上下同轴支承与根部三角斜撑')]
+    scene = actors(context)
+    for actor, part in zip(scene, context):
+        if part[1].endswith('/carriage_wrap_frame'):
+            actor.GetProperty().SetOpacity(0.16)
+    def project(point, position, offset):
+        # VTK parallel-camera basis, matching render() exactly.
+        forward = (cq.Vector(target)-cq.Vector(position)).normalized()
+        right = forward.cross(cq.Vector(0,0,1)).normalized()
+        up = right.cross(forward)
+        delta = cq.Vector(point)-cq.Vector(target)
+        pixels = height/(2*scale)
+        return (round(offset+width/2+delta.dot(right)*pixels),
+                round(header+height/2-delta.dot(up)*pixels))
+    with TemporaryDirectory(dir=output) as directory:
+        for index,(position,_) in enumerate(views):
+            path = Path(directory)/f'root_{index}.png'
+            render(scene,path,position,target,scale,(width,height))
+            with Image.open(path) as panel:
+                picture.paste(panel,(index*width,header))
+    draw = ImageDraw.Draw(picture)
+    draw.text((45,24),'三弦空间桁架臂根 · 上下同轴框架承重座',font=caption_font(40),fill='#263C48')
+    draw.text((47,85),'实际实体局部裁切 · 滑架半透明以显示上下承重座与旁路立柱 · 平行捕获姿态',font=caption_font(26),fill='#5F737F')
+    for index,(position,caption) in enumerate(views):
+        offset=index*width
+        draw.text((offset+35,137),caption,font=caption_font(26),fill='#304957')
+        tags = [('left_root_deep_heel','随臂旋转：下同轴轴套与根部立柱',(offset+25,header+695),'#A06316'),
+                ('left_root_diagonal_brace','随臂旋转：根部三角下斜撑',(offset+690,header+695),'#A06316'),
+                ('left_hinge_hub','双联耳板转毂（上接上轴承座）',(offset+35,header+65),'#A06316'),
+                ('drive_left_upper_bearing_mount','滑架上横梁同轴轴承座',(offset+650,header+65),'#386F88'),
+                ('drive_left_frame_pillars','双后立柱 + 下推力轴承座（旁路电机）',(offset+25,header+775),'#386F88')]
+        for name,text,anchor,ink in tags:
+            centre=placed[name].Center()
+            point=project((centre.x,centre.y,centre.z),position,offset)
+            font=caption_font(25)
+            tw=draw.textlength(text,font=font)
+            end=(anchor[0]+tw/2,anchor[1]+18)
+            draw.line([point,end],fill=ink,width=2)
+            draw.ellipse((point[0]-4,point[1]-4,point[0]+4,point[1]+4),fill=ink)
+            draw.rectangle((anchor[0]-7,anchor[1]-4,anchor[0]+tw+7,anchor[1]+36),fill='#F8FAFB')
+            draw.text(anchor,text,font=font,fill=ink)
+    draw.line((width,header,width,picture.height-footer),fill='#CED7DB',width=2)
+    draw.text((45,header+height+25),'主承力路径：空间桁架抱臂 → 上耳板转毂 + 下延伸同轴轴套 → 滑架上下横梁轴承座及后侧双立柱。',font=caption_font(27),fill='#A06316')
+    draw.text((45,header+height+78),'电机解耦保护：回转电机居中仅输出扭矩，竖向载荷与倾覆弯矩由上下轴承座直接传至滑架主框。',font=caption_font(27),fill='#386F88')
+    picture.save(output/'root_detail.png')
 
 
 def render_catch_section(parts, output):
@@ -370,10 +448,11 @@ def main():
     centre_z = TOWER_HEIGHT / 2
     scale = centre_z + 350
     render(scene, output/'overview.png', (4400,-5700,centre_z+1750), (550,0,centre_z), centre_z+500, (1800,2200))
-    label(output/'overview.png', '一级助推器回收概念', '75% 塔高落座 · 包塔滑架 · 长条凸弧侧向缓冲')
+    label(output/'overview.png', '一级助推器回收概念', '75% 塔高落座 · 三弦空间桁架抱臂 · 同轴双支承包塔滑架')
     render(scene, output/'side.png', (670,-7000,centre_z), (670,0,centre_z), scale, (1800,2200))
     label(output/'side.png', '回收侧视与塔高', '整箭高度自地面基准计，上面级仅计入尺寸')
     annotate_height(output/'side.png', centre_z, scale)
+    render_root_detail(parts, output)
     render_catch_section(parts, output)
     render_offset_plan(output)
     # Include the entire broad square foundation and the mechanism reach.
@@ -386,7 +465,7 @@ def main():
     if '--changed-only' not in sys.argv:
         render_tower_joints(parts, output)
         render_details(parts, output)
-    print('Rendered overview, side, catch_detail, plan and offset_plan PNGs.')
+    print('Rendered overview, side, catch_detail, plan, offset_plan and root_detail PNGs.')
 
 
 if __name__ == '__main__':

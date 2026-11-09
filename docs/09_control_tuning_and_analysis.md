@@ -30,7 +30,7 @@
   降低接触区速度可降低碰撞动能；分段速度本身不保证加速度连续。
 
 ### 1.2 主动导纳柔顺层
-当法向力传感器检测到 $F_{meas} > F_{threshold} (1.0\text{ N})$ 时，激活二阶导纳滤波器：
+当原始触觉读数超过 $F_{threshold}=1.0\text{ N}$ 时，该侧进入导纳控制。基准配置启用 One Euro 滤波，下面的 $F_{meas}$ 取该侧滤波后的法向力：
 \[
 M_d \ddot{\delta} + B_d \dot{\delta} + K_d \delta = F_{meas} - F_{des}(t)
 \]
@@ -79,7 +79,7 @@ M_d \ddot{\delta} + B_d \dot{\delta} + K_d \delta = F_{meas} - F_{des}(t)
 
 ## 3. 四大基准场景评测对比与深度分析
 
-下表与本地 `outputs/benchmarks/summary.md` 中的历史壳体夹持结果一致。对应运行目录保留 `timeseries.csv`、`summary.json` 和 `config_resolved.yaml`，这些原始结果留在本地，不随仓库分发。运行 `uv run python scripts/run_benchmarks.py` 可用当前代码和配置复算，并生成新的对照报告。`held_at_end` 只表示该运行的终态判据通过；还需核对吊载转移比例和运行时长，不能直接解释为独立承载。
+下表记录启用 One Euro 滤波之前的历史壳体夹持结果。对应运行目录保留 `timeseries.csv`、`summary.json` 和 `config_resolved.yaml`。运行 `uv run python scripts/run_benchmarks.py` 会按当前基准配置生成新的对照报告。`held_at_end` 表示该次运行通过终态判据，判断承载能力时还需核对吊载转移比例和运行时长。
 
 | 工况名称 | 说明 | 左臂首触 [s] | 右臂首触 [s] | 触差 [ms] | 峰值力 [N] | 力上升率 [N/s] | 力差RMS [N] | 峰值力矩 [N·m] | 力矩饱和比 [%] | 终态保持 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

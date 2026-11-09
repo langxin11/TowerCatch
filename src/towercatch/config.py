@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import math
 import types
 import typing
 from dataclasses import dataclass, field
@@ -71,6 +72,16 @@ class SafetyCfg:
 
 
 @dataclass
+class ForceFilterCfg:
+    enabled: bool = False
+    min_cutoff_hz: float = 8.0
+    max_cutoff_hz: float = 60.0
+    derivative_cutoff_hz: float = 10.0
+    beta: float = 4.0  # Hz / (N/s)
+    median3: bool = True
+
+
+@dataclass
 class ControllerCfg:
     type: str = "admittance"
     kp_Nm_per_rad: float = 2000.0
@@ -88,6 +99,7 @@ class ControllerCfg:
     contact_threshold_N: float = 1.0
     admittance: AdmittanceCfg = field(default_factory=AdmittanceCfg)
     safety: SafetyCfg = field(default_factory=SafetyCfg)
+    force_filter: ForceFilterCfg = field(default_factory=ForceFilterCfg)
 
 
 @dataclass
@@ -228,6 +240,12 @@ def apply_overrides(raw: dict[str, Any], items: list[str] | tuple[str, ...]) -> 
 
 def validate(cfg: Config) -> None:
     c, h, s = cfg.controller, cfg.hoist, cfg.scenario
+    f = c.force_filter
+    if (not all(math.isfinite(v) for v in (f.min_cutoff_hz, f.max_cutoff_hz, f.derivative_cutoff_hz, f.beta))
+            or f.min_cutoff_hz <= 0 or f.max_cutoff_hz < f.min_cutoff_hz
+            or f.derivative_cutoff_hz <= 0 or f.beta < 0):
+        raise ConfigError("controller.force_filter 要求截止频率和 beta 均为有限数，"
+                          "0 < min_cutoff_hz <= max_cutoff_hz，derivative_cutoff_hz > 0，beta >= 0")
     if c.type not in ("position", "admittance"):
         raise ConfigError(f"controller.type 必须是 position 或 admittance，得到 {c.type!r}")
     if s.duration_s <= 0:

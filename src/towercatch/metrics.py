@@ -20,6 +20,7 @@ COLUMNS = [
     "rocket_x", "rocket_y", "rocket_z", "rocket_vx", "rocket_vy", "rocket_vz",
     "rocket_qw", "rocket_qx", "rocket_qy", "rocket_qz", "rocket_wx", "rocket_wy", "rocket_wz",
     "ground_contact", "tripped_l", "tripped_r", "latched_l", "latched_r",
+    "touch_filtered_l", "touch_filtered_r",
 ]
 
 
@@ -32,6 +33,7 @@ class Recorder:
             obs.t, *obs.q, *obs.dq, *out.q_ref, *out.tau, *obs.touch, *out.f_des, *obs.fn, *obs.ft,
             hoist_T, *obs.rocket_pos, *obs.rocket_vel, *obs.rocket_quat, *obs.rocket_angvel,
             float(obs.ground_contact), *out.tripped.astype(float), *out.contact.astype(float),
+            *(obs.touch if out.touch_filtered is None else out.touch_filtered),
         ])
 
     def to_frame(self) -> pd.DataFrame:

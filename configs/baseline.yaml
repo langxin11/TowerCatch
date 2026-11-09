@@ -33,6 +33,13 @@ hoist:
   transfer_time_s: 1.0    # 卸载过程时长（smoothstep）
 
 controller:
+  force_filter:
+    enabled: true
+    min_cutoff_hz: 8.0
+    max_cutoff_hz: 60.0
+    derivative_cutoff_hz: 10.0
+    beta: 4.0
+    median3: true
   type: admittance        # position（A：位置闭合基线） | admittance（C：主动导纳）
   kp_Nm_per_rad: 2000.0
   kd_Nms_per_rad: 100.0

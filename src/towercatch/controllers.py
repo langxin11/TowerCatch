@@ -17,6 +17,7 @@ import numpy as np
 
 from .config import ControllerCfg
 from .plant import Obs
+from .filters import OneEuroFilter
 
 
 @dataclass
@@ -26,6 +27,7 @@ class ControlOut:
     f_des: np.ndarray  # (2,) N（position 控制器为 nan）
     contact: np.ndarray  # (2,) bool，已闩锁接触
     tripped: np.ndarray  # (2,) bool，过力保护已触发
+    touch_filtered: np.ndarray | None = None  # (2,) N, feedback signal
 
 
 class SafetyLayer:
@@ -69,6 +71,7 @@ class _BaseController:
         q0 = np.full(2, c.q_open_rad) if obs is None else np.array(obs.q, dtype=float)
         self.q_cmd = q0.copy()  # 接近规划的参考角（每侧独立）
         self.safety.reset()
+        self.force_filter = OneEuroFilter(c.force_filter)
 
     def _advance_approach(self, t: float, dt: float, i: int) -> None:
         c = self.cfg
@@ -87,12 +90,13 @@ class PositionClosure(_BaseController):
     """A：位置闭合基线——按规划闭合到 q_final，不使用力反馈（过力保护除外）。"""
 
     def step(self, obs: Obs, dt: float) -> ControlOut:
+        filtered = self.force_filter.update(obs.touch, dt)
         for i in range(2):
             self._advance_approach(obs.t, dt, i)
         q_ref = self.safety.filter_ref(obs, self.q_cmd, dt)
         tau = self.safety.filter_tau(self._pd(obs, q_ref))
         return ControlOut(tau, q_ref, np.full(2, np.nan),
-                          obs.touch > self.cfg.contact_threshold_N, self.safety.tripped.copy())
+                          obs.touch > self.cfg.contact_threshold_N, self.safety.tripped.copy(), filtered)
 
 
 class AdmittanceController(_BaseController):
@@ -108,13 +112,14 @@ class AdmittanceController(_BaseController):
 
     def step(self, obs: Obs, dt: float) -> ControlOut:
         c, a = self.cfg, self.cfg.admittance
+        filtered = self.force_filter.update(obs.touch, dt)
         q_ref = np.zeros(2)
         f_des = np.zeros(2)
         for i in range(2):
-            f_meas = obs.touch[i]
+            f_meas = filtered[i]
             if not self.latched[i]:
                 self._advance_approach(obs.t, dt, i)
-                if f_meas > c.contact_threshold_N:
+                if obs.touch[i] > c.contact_threshold_N:
                     self.latched[i] = True
                     self.t_contact[i] = obs.t
                     self.q_contact[i] = obs.q[i]
@@ -135,7 +140,7 @@ class AdmittanceController(_BaseController):
                 q_ref[i] = self.q_cmd[i]
         q_ref = self.safety.filter_ref(obs, q_ref, dt)
         tau = self.safety.filter_tau(self._pd(obs, q_ref))
-        return ControlOut(tau, q_ref, f_des, self.latched.copy(), self.safety.tripped.copy())
+        return ControlOut(tau, q_ref, f_des, self.latched.copy(), self.safety.tripped.copy(), filtered)
 
 
 def make_controller(cfg: ControllerCfg) -> _BaseController:

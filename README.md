@@ -39,9 +39,24 @@ cad/.venv/Scripts/python.exe cad/assembly.py
 
 仓库保留 10 张 PNG 预览图，可直接查看。修改模型后，运行 `cad/.venv/Scripts/python.exe cad/render_views.py` 更新预览图。
 
+## 组会演示：用 CAD 总装模拟支脚落轨
+
+[播放 MuJoCo 抱臂接载动画（MP4）](assets/demo/towercatch.mp4)。画面取自 `cad/exports/TowerCatch_parallel.glb` 的塔架、滑架、左右桁架臂和助推器。12 kg 箭体以 0.2 m/s 的初速度下降，抱臂跟踪平滑闭合角指令，两侧 Ø28 支脚落在距地 2.7375 m 的顶轨上。双侧持续落座后，吊绳逐步卸载。近景与整机画面共用同一条 MuJoCo 轨迹。
+
+在项目根目录运行以下命令可重新录制，需要系统能调用 FFmpeg，并有中文字库可供视频标注。如缺少本地 GLB，先按上面的步骤生成总装。
+
+```powershell
+uv run python scripts/simulate_cad_catch.py
+uv run python scripts/record_demo.py
+```
+
+运行 `uv run python scripts/plot_cad_forces.py` 可以从同一轨迹生成 `outputs/cad_demo/contact_forces.png`，对照卸载全过程和落座瞬间的原始、滤波反力。
+
+演示对应的逐步数据和结果保存在 `outputs/cad_demo/trajectory.csv` 和 `summary.json`。原始轨面竖向反力为 `support_l_N` 和 `support_r_N`，对应的 One Euro 输出为 `filtered_support_l_N` 和 `filtered_support_r_N`，吊载张力为 `hoist_T`，单位均为牛顿。CAD 外形参与渲染，动力学采用按 CAD 尺寸生成的支脚、轨面、导坡及侧垫碰撞几何。质量、惯量和接触参数属于演示假设。
+
 ## 运行早期夹持仿真
 
-仓库另附一套 MuJoCo 模型，用于研究抱臂与圆柱壳体之间的侧向夹持力。默认工况由吊绳承担全部重量。当前 CAD 的双接头落座承载仍待动力学验证。
+仓库另附一套独立的侧向夹持模型，通过主动导纳调节法向力，默认工况由吊绳承担全部重量。原始力和 One Euro 滤波反馈可在时序数据中对照。控制方程与信号流见[夹持控制说明](docs/03_workflow_and_control.md)。
 
 ```powershell
 uv sync --locked

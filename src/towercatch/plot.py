@@ -22,6 +22,9 @@ def plot_run(df: pd.DataFrame, meta: dict, path: str | Path) -> Path:
 
     ax[0].plot(t, df["touch_l"], label="touch left")
     ax[0].plot(t, df["touch_r"], label="touch right")
+    if "touch_filtered_l" in df:
+        ax[0].plot(t, df["touch_filtered_l"], "--", lw=0.9, label="filtered left")
+        ax[0].plot(t, df["touch_filtered_r"], "--", lw=0.9, label="filtered right")
     if df["fdes_l"].notna().any():
         ax[0].plot(t, df["fdes_l"], "k--", lw=0.8, label="F desired")
     ax[0].set_ylabel("pad normal force [N]")

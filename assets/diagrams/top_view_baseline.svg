@@ -1,1 +1,688 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680"><rect width="1200" height="680" fill="#fff"/><text x="600" y="45" text-anchor="middle" font-size="30" font-family="sans-serif" font-weight="bold" fill="#173b63">TowerCatch 基准构型俯视示意</text><text x="600" y="78" text-anchor="middle" font-size="17" font-family="sans-serif" fill="#555">原创概念图｜抱臂内侧接触垫直接接触圆柱壳体｜非 SpaceX 工程图</text><rect x="70" y="210" width="150" height="260" rx="10" fill="#dce5ee" stroke="#34495e" stroke-width="4"/><text x="145" y="330" text-anchor="middle" font-size="23" font-family="sans-serif" fill="#24384b">简化塔架</text><text x="145" y="365" text-anchor="middle" font-size="18" font-family="sans-serif" fill="#24384b">固定支座</text><circle cx="250" cy="245" r="35" fill="#b8d5ef" stroke="#1f5c91" stroke-width="4"/><circle cx="250" cy="435" r="35" fill="#b8d5ef" stroke="#1f5c91" stroke-width="4"/><text x="250" y="252" text-anchor="middle" font-size="15">M_L</text><text x="250" y="442" text-anchor="middle" font-size="15">M_R</text><rect x="285" y="225" width="510" height="40" rx="6" fill="#d6e6f5" stroke="#245b8f" stroke-width="4"/><rect x="285" y="415" width="510" height="40" rx="6" fill="#d6e6f5" stroke="#245b8f" stroke-width="4"/><text x="510" y="216" text-anchor="middle" font-size="20" fill="#173b63">左抱臂（独立直驱）</text><text x="510" y="490" text-anchor="middle" font-size="20" fill="#173b63">右抱臂（独立直驱）</text><circle cx="850" cy="340" r="125" fill="#f1f3f5" stroke="#34495e" stroke-width="5"/><text x="850" y="333" text-anchor="middle" font-size="24" fill="#24384b">火箭截面</text><text x="850" y="365" text-anchor="middle" font-size="17" fill="#555">自由圆柱刚体</text><rect x="785" y="220" width="20" height="45" fill="#f0b45b" stroke="#a86b1d" stroke-width="2"/><rect x="785" y="415" width="20" height="45" fill="#f0b45b" stroke="#a86b1d" stroke-width="2"/><text x="1010" y="210" font-size="20" fill="#8a5b18">内侧柔性接触垫</text><path d="M995 220 L810 245" stroke="#8a5b18" stroke-width="2" fill="none"/><path d="M285 225 L760 115 M285 455 L760 565" stroke="#4389c7" stroke-width="4" stroke-dasharray="12 9" fill="none"/><path d="M690 135 Q735 145 750 195 M690 545 Q735 535 750 485" stroke="#4389c7" stroke-width="4" fill="none"/><text x="600" y="610" text-anchor="middle" font-size="19" fill="#4389c7">虚线：张开接近姿态；实线：近似平行捕获姿态</text><text x="600" y="650" text-anchor="middle" font-size="16" fill="#555">示意几何用于讨论；真实臂长、转轴位置、接触弧长与包络需按实验台参数确定</text></svg>
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="484.863371pt" height="313.568764pt" viewBox="0 0 484.863371 313.568764" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-11-18T15:44:37.194835</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 313.568764
+L 484.863371 313.568764
+L 484.863371 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 83.902338 135.329287
+L 82.940935 135.75666
+L 82.04668 136.310963
+L 81.236231 136.98187
+L 80.524687 137.756885
+L 79.925301 138.62157
+L 79.449239 139.559818
+L 79.105369 140.554151
+L 78.900097 141.586046
+L 78.837246 142.636281
+L 78.917988 143.685292
+L 79.140818 144.713538
+L 79.501586 145.701866
+L 79.99357 146.631863
+L 80.607607 147.486206
+L 81.332258 148.248981
+L 82.154024 148.905978
+L 83.057597 149.444958
+L 84.026145 149.855882
+L 85.041626 150.131095
+L 86.085123 150.265469
+L 87.137199 150.256503
+L 88.178255 150.104362
+L 89.188898 149.811881
+L 322.51958 64.639533
+L 323.480984 64.212161
+L 324.375239 63.657858
+L 325.185687 62.98695
+L 325.897232 62.211935
+L 326.496618 61.34725
+L 326.97268 60.409003
+L 327.31655 59.41467
+L 327.521822 58.382775
+L 327.584672 57.33254
+L 327.50393 56.283529
+L 327.2811 55.255282
+L 326.920333 54.266955
+L 326.428348 53.336958
+L 325.814311 52.482614
+L 325.089661 51.71984
+L 324.267895 51.062843
+L 323.364322 50.523862
+L 322.395774 50.112939
+L 321.380293 49.837726
+L 320.336795 49.703351
+L 319.284719 49.712318
+L 318.243664 49.864459
+L 317.233021 50.156939
+z
+" clip-path="url(#p43cc35a161)" style="fill: #eff6ff; opacity: 0.75; stroke-dasharray: 4.07,1.76; stroke-dashoffset: 0; stroke: #3b82f6; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 89.188898 198.026321
+L 88.178255 197.73384
+L 87.137199 197.5817
+L 86.085123 197.572733
+L 85.041626 197.707108
+L 84.026145 197.98232
+L 83.057597 198.393244
+L 82.154024 198.932224
+L 81.332258 199.589221
+L 80.607607 200.351996
+L 79.99357 201.206339
+L 79.501586 202.136337
+L 79.140818 203.124664
+L 78.917988 204.15291
+L 78.837246 205.201921
+L 78.900097 206.252157
+L 79.105369 207.284052
+L 79.449239 208.278384
+L 79.925301 209.216632
+L 80.524687 210.081317
+L 81.236231 210.856332
+L 82.04668 211.52724
+L 82.940935 212.081543
+L 83.902338 212.508915
+L 317.233021 297.681263
+L 318.243664 297.973744
+L 319.284719 298.125884
+L 320.336795 298.134851
+L 321.380293 298.000476
+L 322.395774 297.725264
+L 323.364322 297.31434
+L 324.267895 296.775359
+L 325.089661 296.118362
+L 325.814311 295.355588
+L 326.428348 294.501244
+L 326.920333 293.571247
+L 327.2811 292.58292
+L 327.50393 291.554674
+L 327.584672 290.505662
+L 327.521822 289.455427
+L 327.31655 288.423532
+L 326.97268 287.4292
+L 326.496618 286.490952
+L 325.897232 285.626267
+L 325.185687 284.851252
+L 324.375239 284.180344
+L 323.480984 283.626041
+L 322.51958 283.198669
+z
+" clip-path="url(#p43cc35a161)" style="fill: #eff6ff; opacity: 0.75; stroke-dasharray: 4.07,1.76; stroke-dashoffset: 0; stroke: #3b82f6; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 86.545618 257.857753
+L 86.545618 136.23236
+" clip-path="url(#p43cc35a161)" style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #94a3b8; stroke-width: 0.9"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 216.73618 146.510562
+L 216.73618 113.962921
+" clip-path="url(#p43cc35a161)" style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #94a3b8; stroke-width: 0.9"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 271.553258 257.857753
+L 271.553258 113.962921
+" clip-path="url(#p43cc35a161)" style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #94a3b8; stroke-width: 0.9"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 326.370337 146.510562
+L 326.370337 113.962921
+" clip-path="url(#p43cc35a161)" style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #94a3b8; stroke-width: 0.9"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 334.935506 204.753708
+L 334.935506 136.23236
+" clip-path="url(#p43cc35a161)" style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #94a3b8; stroke-width: 0.9"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 28.302472 251.005618
+L 83.119551 251.005618
+Q 86.545618 251.005618 86.545618 247.579551
+L 86.545618 100.258652
+Q 86.545618 96.832584 83.119551 96.832584
+L 28.302472 96.832584
+Q 24.876404 96.832584 24.876404 100.258652
+L 24.876404 247.579551
+Q 24.876404 251.005618 28.302472 251.005618
+z
+" clip-path="url(#p43cc35a161)" style="fill: #dce5ee; stroke: #334155; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 211.956275 106.457165
+L 314.943611 68.863853
+L 312.828987 63.070815
+L 209.841652 100.664127
+z
+" clip-path="url(#p43cc35a161)" style="fill: #fde68a; opacity: 0.65; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 209.841652 247.174075
+L 312.828987 284.767387
+L 314.943611 278.97435
+L 211.956275 241.381037
+z
+" clip-path="url(#p43cc35a161)" style="fill: #fde68a; opacity: 0.65; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 9.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #1e293b" transform="translate(37.311011 166.731601)">简化塔架</text>
+    <text style="font-size: 9.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #1e293b" transform="translate(37.311011 177.225351)">固定支座</text>
+    <text style="font-size: 9.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #1e293b" transform="translate(30.411011 187.719101)">360×900 mm</text>
+   </g>
+   <g id="patch_7">
+    <path d="M 271.553258 195.332022
+C 277.232032 195.332022 282.678981 193.075822 286.69448 189.060323
+C 290.709979 185.044824 292.96618 179.597874 292.96618 173.919101
+C 292.96618 168.240328 290.709979 162.793378 286.69448 158.777879
+C 282.678981 154.76238 277.232032 152.50618 271.553258 152.50618
+C 265.874485 152.50618 260.427536 154.76238 256.412037 158.777879
+C 252.396538 162.793378 250.140337 168.240328 250.140337 173.919101
+C 250.140337 179.597874 252.396538 185.044824 256.412037 189.060323
+C 260.427536 193.075822 265.874485 195.332022 271.553258 195.332022
+z
+" clip-path="url(#p43cc35a161)" style="fill: #f1f5f9; stroke: #1e293b; stroke-width: 1.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_2">
+    <!-- 虚线：张开姿态 $q=+0.35$ rad -->
+    <g style="fill: #2563eb" transform="translate(148.997978 47.067874)">
+     <text>
+      <tspan x="0" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">虚</tspan>
+      <tspan x="8.5" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">线</tspan>
+      <tspan x="17" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">：</tspan>
+      <tspan x="25.5" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">张</tspan>
+      <tspan x="34" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">开</tspan>
+      <tspan x="42.5" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">姿</tspan>
+      <tspan x="51" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">态</tspan>
+      <tspan x="59.5" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb"> </tspan>
+      <tspan x="97.920355" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb"> </tspan>
+      <tspan x="102.170355" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">r</tspan>
+      <tspan x="106.420355" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">a</tspan>
+      <tspan x="110.670355" y="-0.03125" style="font-size: 8.5px; font-family: 'SimSun'; fill: #2563eb">d</tspan>
+      <tspan x="63.75" y="-0.03125" style="font-style: italic; font-size: 8.5px; font-family: 'STIXGeneral'; fill: #2563eb">q</tspan>
+      <tspan x="69.700046" y="-0.03125" style="font-size: 8.5px; font-family: 'STIXGeneral'; fill: #2563eb">=</tspan>
+      <tspan x="77.222617" y="-0.03125" style="font-size: 8.5px; font-family: 'STIXGeneral'; fill: #2563eb">+</tspan>
+      <tspan x="83.045187" y="-0.03125" style="font-size: 8.5px; font-family: 'STIXGeneral'; fill: #2563eb">0</tspan>
+      <tspan x="87.295233" y="-0.03125" style="font-size: 8.5px; font-family: 'STIXGeneral'; fill: #2563eb">.</tspan>
+      <tspan x="89.420264" y="-0.03125" style="font-size: 8.5px; font-family: 'STIXGeneral'; fill: #2563eb">3</tspan>
+      <tspan x="93.670309" y="-0.03125" style="font-size: 8.5px; font-family: 'STIXGeneral'; fill: #2563eb">5</tspan>
+     </text>
+    </g>
+    <text style="font-size: 8.5px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #2563eb" transform="translate(161.832978 57.352874)">（单侧净间隙 364 mm）</text>
+   </g>
+   <g id="patch_8">
+    <path d="M 20.022321 292.118427
+Q 30.871601 292.118427 40.267437 292.118427
+" style="fill: none; stroke: #334155; stroke-width: 1.3; stroke-linecap: round"/>
+    <path d="M 36.267437 290.118427
+L 40.267437 292.118427
+L 36.267437 294.118427
+" style="fill: none; stroke: #334155; stroke-width: 1.3; stroke-linecap: round"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 18.02427 290.120376
+Q 18.02427 279.271096 18.02427 269.87526
+" style="fill: none; stroke: #334155; stroke-width: 1.3; stroke-linecap: round"/>
+    <path d="M 16.02427 273.87526
+L 18.02427 269.87526
+L 20.02427 273.87526
+" style="fill: none; stroke: #334155; stroke-width: 1.3; stroke-linecap: round"/>
+   </g>
+   <g id="text_3">
+    <!-- $+X$ -->
+    <g style="fill: #334155" transform="translate(47.145843 295.065302)">
+     <text>
+      <tspan x="0" y="-0.65625" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #334155">+</tspan>
+      <tspan x="5.608459" y="-0.65625" style="font-style: italic; font-size: 8.2px; font-family: 'STIXGeneral'; fill: #334155">X</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_4">
+    <!-- $+Y$ -->
+    <g style="fill: #334155" transform="translate(12.89927 261.843729)">
+     <text>
+      <tspan x="0" y="-0.65625" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #334155">+</tspan>
+      <tspan x="5.608459" y="-0.65625" style="font-style: italic; font-size: 8.2px; font-family: 'STIXGeneral'; fill: #334155">Y</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 12px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; text-anchor: middle; fill: #0f172a" x="237.292584" y="14.6325" transform="rotate(-0 237.292584 14.6325)">TowerCatch 早期壳体夹持基线俯视图（1:1 比例）</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 8.5px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; text-anchor: middle; fill: #475569" x="237.292584" y="27.115923" transform="rotate(-0 237.292584 27.115923)">按 simulation/mjcf/towercatch_minimal.xml 真实坐标绘制 · 接触垫位于臂内侧中后段，非臂尖末端</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 8px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; text-anchor: middle; fill: #1e293b" x="271.553258" y="170.284573" transform="rotate(-0 271.553258 170.284573)">火箭截面</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 6.8px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #475569" transform="translate(259.653258 177.538827)">Ø250 mm</text>
+    <!-- $X=1.26$ m -->
+    <g style="fill: #475569" transform="translate(256.423258 185.246202)">
+     <text>
+      <tspan x="0" y="-0.34375" style="font-style: italic; font-size: 6.8px; font-family: 'STIXGeneral'; fill: #475569">X</tspan>
+      <tspan x="5.512863" y="-0.34375" style="font-size: 6.8px; font-family: 'STIXGeneral'; fill: #475569">=</tspan>
+      <tspan x="11.528701" y="-0.34375" style="font-size: 6.8px; font-family: 'STIXGeneral'; fill: #475569">1</tspan>
+      <tspan x="14.927123" y="-0.34375" style="font-size: 6.8px; font-family: 'STIXGeneral'; fill: #475569">.</tspan>
+      <tspan x="16.626326" y="-0.34375" style="font-size: 6.8px; font-family: 'STIXGeneral'; fill: #475569">2</tspan>
+      <tspan x="20.024749" y="-0.34375" style="font-size: 6.8px; font-family: 'STIXGeneral'; fill: #475569">6</tspan>
+      <tspan x="23.423171" y="-0.34375" style="font-size: 6.8px; font-family: 'SimSun'; fill: #475569"> </tspan>
+      <tspan x="26.821608" y="-0.34375" style="font-size: 6.8px; font-family: 'SimSun'; fill: #475569">m</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="patch_10">
+    <path d="M 86.545618 134.861933
+L 85.495957 134.933731
+L 84.465849 135.14779
+L 83.474483 135.500122
+L 82.540326 135.984163
+L 81.680781 136.590896
+L 80.911858 137.30902
+L 80.247882 138.125157
+L 79.70122 139.024103
+L 79.282057 139.989114
+L 78.9982 141.002213
+L 78.854937 142.044527
+L 78.854937 143.096641
+L 78.9982 144.138956
+L 79.282057 145.152055
+L 79.70122 146.117065
+L 80.247882 147.016012
+L 80.911858 147.832149
+L 81.680781 148.550272
+L 82.540326 149.157006
+L 83.474483 149.641047
+L 84.465849 149.993378
+L 85.495957 150.207437
+L 86.545618 150.279236
+L 334.935506 150.279236
+L 335.985167 150.207437
+L 337.015275 149.993378
+L 338.006641 149.641047
+L 338.940797 149.157006
+L 339.800343 148.550272
+L 340.569266 147.832149
+L 341.233242 147.016012
+L 341.779904 146.117065
+L 342.199067 145.152055
+L 342.482924 144.138956
+L 342.626187 143.096641
+L 342.626187 142.044527
+L 342.482924 141.002213
+L 342.199067 139.989114
+L 341.779904 139.024103
+L 341.233242 138.125157
+L 340.569266 137.30902
+L 339.800343 136.590896
+L 338.940797 135.984163
+L 338.006641 135.500122
+L 337.015275 135.14779
+L 335.985167 134.933731
+L 334.935506 134.861933
+z
+" clip-path="url(#p43cc35a161)" style="fill: #dbeafe; stroke: #1d4ed8; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 86.545618 197.558966
+L 85.495957 197.630765
+L 84.465849 197.844824
+L 83.474483 198.197156
+L 82.540326 198.681196
+L 81.680781 199.28793
+L 80.911858 200.006054
+L 80.247882 200.82219
+L 79.70122 201.721137
+L 79.282057 202.686148
+L 78.9982 203.699246
+L 78.854937 204.741561
+L 78.854937 205.793675
+L 78.9982 206.83599
+L 79.282057 207.849088
+L 79.70122 208.814099
+L 80.247882 209.713046
+L 80.911858 210.529182
+L 81.680781 211.247306
+L 82.540326 211.85404
+L 83.474483 212.33808
+L 84.465849 212.690412
+L 85.495957 212.904471
+L 86.545618 212.97627
+L 334.935506 212.97627
+L 335.985167 212.904471
+L 337.015275 212.690412
+L 338.006641 212.33808
+L 338.940797 211.85404
+L 339.800343 211.247306
+L 340.569266 210.529182
+L 341.233242 209.713046
+L 341.779904 208.814099
+L 342.199067 207.849088
+L 342.482924 206.83599
+L 342.626187 205.793675
+L 342.626187 204.741561
+L 342.482924 203.699246
+L 342.199067 202.686148
+L 341.779904 201.721137
+L 341.233242 200.82219
+L 340.569266 200.006054
+L 339.800343 199.28793
+L 338.940797 198.681196
+L 338.006641 198.197156
+L 337.015275 197.844824
+L 335.985167 197.630765
+L 334.935506 197.558966
+z
+" clip-path="url(#p43cc35a161)" style="fill: #dbeafe; stroke: #1d4ed8; stroke-width: 1.5; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 216.73618 151.649663
+L 326.370337 151.649663
+L 326.370337 145.482742
+L 216.73618 145.482742
+z
+" clip-path="url(#p43cc35a161)" style="fill: #f59e0b; stroke: #92400e; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 216.73618 202.355461
+L 326.370337 202.355461
+L 326.370337 196.188539
+L 216.73618 196.188539
+z
+" clip-path="url(#p43cc35a161)" style="fill: #f59e0b; stroke: #92400e; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 86.545618 151.135753
+C 88.817127 151.135753 90.995907 150.233273 92.602107 148.627073
+C 94.208306 147.020873 95.110787 144.842094 95.110787 142.570584
+C 95.110787 140.299075 94.208306 138.120295 92.602107 136.514096
+C 90.995907 134.907896 88.817127 134.005416 86.545618 134.005416
+C 84.274109 134.005416 82.095329 134.907896 80.489129 136.514096
+C 78.88293 138.120295 77.980449 140.299075 77.980449 142.570584
+C 77.980449 144.842094 78.88293 147.020873 80.489129 148.627073
+C 82.095329 150.233273 84.274109 151.135753 86.545618 151.135753
+z
+" clip-path="url(#p43cc35a161)" style="fill: #bfdbfe; stroke: #1e3a8a; stroke-width: 1.3; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 189.154886 113.133396
+Q 195.316376 123.537824 193.267378 134.289658
+" style="fill: none; stroke: #2563eb; stroke-width: 1.3; stroke-linecap: round"/>
+    <path d="M 196.027534 131.558076
+L 193.267378 134.289658
+L 191.70532 130.734383
+" style="fill: none; stroke: #2563eb; stroke-width: 1.3; stroke-linecap: round"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 86.545618 213.832787
+C 88.817127 213.832787 90.995907 212.930306 92.602107 211.324107
+C 94.208306 209.717907 95.110787 207.539127 95.110787 205.267618
+C 95.110787 202.996109 94.208306 200.817329 92.602107 199.211129
+C 90.995907 197.60493 88.817127 196.702449 86.545618 196.702449
+C 84.274109 196.702449 82.095329 197.60493 80.489129 199.211129
+C 78.88293 200.817329 77.980449 202.996109 77.980449 205.267618
+C 77.980449 207.539127 78.88293 209.717907 80.489129 211.324107
+C 82.095329 212.930306 84.274109 213.832787 86.545618 213.832787
+z
+" clip-path="url(#p43cc35a161)" style="fill: #bfdbfe; stroke: #1e3a8a; stroke-width: 1.3; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 189.154886 234.704806
+Q 195.316376 224.300378 193.267378 213.548545
+" style="fill: none; stroke: #2563eb; stroke-width: 1.3; stroke-linecap: round"/>
+    <path d="M 191.70532 217.103819
+L 193.267378 213.548545
+L 196.027534 216.280127
+" style="fill: none; stroke: #2563eb; stroke-width: 1.3; stroke-linecap: round"/>
+   </g>
+   <g id="text_9">
+    <!-- 左抱臂 ($L_{\mathrm{beam}} = 1.45$ m) -->
+    <g style="fill: #1e3a8a" transform="translate(112.180966 145.438022)">
+     <text>
+      <tspan x="0" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a">左</tspan>
+      <tspan x="8.1875" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a">抱</tspan>
+      <tspan x="16.375" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a">臂</tspan>
+      <tspan x="24.5625" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a"> </tspan>
+      <tspan x="28.65625" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a">(</tspan>
+      <tspan x="73.301852" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a"> </tspan>
+      <tspan x="77.395602" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a">m</tspan>
+      <tspan x="81.489352" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e3a8a">)</tspan>
+      <tspan x="32.75" y="-0.21875" style="font-style: italic; font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e3a8a">L</tspan>
+      <tspan x="37.302261" y="1.01125" style="font-size: 5.74px; font-family: 'STIXGeneral'; fill: #1e3a8a">b</tspan>
+      <tspan x="40.167897" y="1.01125" style="font-size: 5.74px; font-family: 'STIXGeneral'; fill: #1e3a8a">e</tspan>
+      <tspan x="42.712585" y="1.01125" style="font-size: 5.74px; font-family: 'STIXGeneral'; fill: #1e3a8a">a</tspan>
+      <tspan x="45.257274" y="1.01125" style="font-size: 5.74px; font-family: 'STIXGeneral'; fill: #1e3a8a">m</tspan>
+      <tspan x="51.725206" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e3a8a">=</tspan>
+      <tspan x="58.973666" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e3a8a">1</tspan>
+      <tspan x="63.067431" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e3a8a">.</tspan>
+      <tspan x="65.114321" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e3a8a">4</tspan>
+      <tspan x="69.208087" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e3a8a">5</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 8.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; text-anchor: middle; fill: #1e3a8a" x="155.066966" y="208.214493" transform="rotate(-0 155.066966 208.214493)">右抱臂（对称独立直驱）</text>
+   </g>
+   <g id="text_11">
+    <!-- $M_L$ -->
+    <g style="fill: #1e3a8a" transform="translate(81.592618 145.337147)">
+     <text>
+      <tspan x="0" y="-0.90625" style="font-style: italic; font-size: 7.8px; font-family: 'STIXGeneral'; fill: #1e3a8a">M</tspan>
+      <tspan x="6.494705" y="0.26375" style="font-style: italic; font-size: 5.46px; font-family: 'STIXGeneral'; fill: #1e3a8a">L</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_12">
+    <!-- $M_R$ -->
+    <g style="fill: #1e3a8a" transform="translate(81.436618 208.03418)">
+     <text>
+      <tspan x="0" y="-0.90625" style="font-style: italic; font-size: 7.8px; font-family: 'STIXGeneral'; fill: #1e3a8a">M</tspan>
+      <tspan x="6.494705" y="0.26375" style="font-style: italic; font-size: 5.46px; font-family: 'STIXGeneral'; fill: #1e3a8a">R</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="patch_18">
+    <path d="M 217.854214 120.815056
+Q 271.553258 120.815056 325.252303 120.815056
+" style="fill: none; stroke: #92400e; stroke-linecap: round"/>
+    <path d="M 221.854214 122.815056
+L 217.854214 120.815056
+L 221.854214 118.815056
+" style="fill: none; stroke: #92400e; stroke-linecap: round"/>
+    <path d="M 321.252303 118.815056
+L 325.252303 120.815056
+L 321.252303 122.815056
+" style="fill: none; stroke: #92400e; stroke-linecap: round"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 87.663652 252.718652
+Q 179.049438 252.718652 270.435224 252.718652
+" style="fill: none; stroke: #1e293b; stroke-linecap: round"/>
+    <path d="M 91.663652 254.718652
+L 87.663652 252.718652
+L 91.663652 250.718652
+" style="fill: none; stroke: #1e293b; stroke-linecap: round"/>
+    <path d="M 266.435224 250.718652
+L 270.435224 252.718652
+L 266.435224 254.718652
+" style="fill: none; stroke: #1e293b; stroke-linecap: round"/>
+   </g>
+   <g id="text_13">
+    <g id="patch_20">
+     <path d="M 205.953258 118.536989
+L 337.153258 118.536989
+Q 338.301258 118.536989 338.301258 117.388989
+L 338.301258 109.188989
+Q 338.301258 108.040989 337.153258 108.040989
+L 205.953258 108.040989
+Q 204.805258 108.040989 204.805258 109.188989
+L 204.805258 117.388989
+Q 204.805258 118.536989 205.953258 118.536989
+z
+" style="fill: #ffffff; opacity: 0.92"/>
+    </g>
+    <text style="font-size: 8.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; text-anchor: middle; fill: #92400e" x="271.553258" y="116.235864" transform="rotate(-0 271.553258 116.235864)">接触垫长 640 mm（余量各 320 mm）</text>
+   </g>
+   <g id="text_14">
+    <g id="patch_21">
+     <path d="M 105.659438 266.349236
+L 252.439438 266.349236
+Q 253.587438 266.349236 253.587438 265.201236
+L 253.587438 257.001236
+Q 253.587438 255.853236 252.439438 255.853236
+L 105.659438 255.853236
+Q 104.511438 255.853236 104.511438 257.001236
+L 104.511438 265.201236
+Q 104.511438 266.349236 105.659438 266.349236
+z
+" style="fill: #ffffff; opacity: 0.92"/>
+    </g>
+    <!-- 有效力臂 $L = 1.08$ m（铰轴至接触中心） -->
+    <g style="fill: #1e293b" transform="translate(105.659438 264.048111)">
+     <text>
+      <tspan x="0" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">有</tspan>
+      <tspan x="8.1875" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">效</tspan>
+      <tspan x="16.375" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">力</tspan>
+      <tspan x="24.5625" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">臂</tspan>
+      <tspan x="32.75" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b"> </tspan>
+      <tspan x="64.612657" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b"> </tspan>
+      <tspan x="68.706407" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">m</tspan>
+      <tspan x="72.800157" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">（</tspan>
+      <tspan x="80.987657" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">铰</tspan>
+      <tspan x="89.175157" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">轴</tspan>
+      <tspan x="97.362657" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">至</tspan>
+      <tspan x="105.550157" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">接</tspan>
+      <tspan x="113.737657" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">触</tspan>
+      <tspan x="121.925157" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">中</tspan>
+      <tspan x="130.112657" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">心</tspan>
+      <tspan x="138.300157" y="-0.21875" style="font-size: 8.2px; font-family: 'SimSun'; fill: #1e293b">）</tspan>
+      <tspan x="36.84375" y="-0.21875" style="font-style: italic; font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e293b">L</tspan>
+      <tspan x="43.036011" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e293b">=</tspan>
+      <tspan x="50.284471" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e293b">1</tspan>
+      <tspan x="54.378236" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e293b">.</tspan>
+      <tspan x="56.425126" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e293b">0</tspan>
+      <tspan x="60.518892" y="-0.21875" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #1e293b">8</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="patch_22">
+    <path d="M 352.950754 148.247106
+Q 330.692108 150.658289 309.031756 148.843844
+" style="fill: none; stroke: #92400e; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 312.163409 150.75192
+L 309.031756 148.843844
+L 312.437209 147.483368
+" style="fill: none; stroke: #92400e; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="text_15">
+    <g id="patch_23">
+     <path d="M 357.204944 148.88598
+L 471.922944 148.88598
+Q 473.972944 148.88598 473.972944 146.83598
+L 473.972944 118.776605
+Q 473.972944 116.726605 471.922944 116.726605
+L 357.204944 116.726605
+Q 355.154944 116.726605 355.154944 118.776605
+L 355.154944 146.83598
+Q 355.154944 148.88598 357.204944 148.88598
+z
+" style="fill: #fffbeb; stroke: #f59e0b; stroke-width: 0.9; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 8.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #92400e" transform="translate(357.204944 126.400042)">内侧柔性接触垫</text>
+    <!-- $640\times36$ mm，居中于 $X=1.26$ m -->
+    <g style="fill: #92400e" transform="translate(357.204944 135.753167)">
+     <text>
+      <tspan x="0" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">6</tspan>
+      <tspan x="4.093765" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">4</tspan>
+      <tspan x="8.187531" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">0</tspan>
+      <tspan x="13.921296" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">×</tspan>
+      <tspan x="20.801317" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">3</tspan>
+      <tspan x="24.895082" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">6</tspan>
+      <tspan x="84.756426" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">=</tspan>
+      <tspan x="92.004885" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">1</tspan>
+      <tspan x="96.098651" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">.</tspan>
+      <tspan x="98.145541" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">2</tspan>
+      <tspan x="102.239306" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">6</tspan>
+      <tspan x="28.988847" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e"> </tspan>
+      <tspan x="33.082597" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e">m</tspan>
+      <tspan x="37.176347" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e">m</tspan>
+      <tspan x="41.270097" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e">，</tspan>
+      <tspan x="49.457597" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e">居</tspan>
+      <tspan x="57.645097" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e">中</tspan>
+      <tspan x="65.832597" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e">于</tspan>
+      <tspan x="74.020097" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e"> </tspan>
+      <tspan x="106.333071" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e"> </tspan>
+      <tspan x="110.426821" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #92400e">m</tspan>
+      <tspan x="78.113847" y="-0.28125" style="font-style: italic; font-size: 8.2px; font-family: 'STIXGeneral'; fill: #92400e">X</tspan>
+     </text>
+    </g>
+    <text style="font-size: 8.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #92400e" transform="translate(357.204944 145.106292)">距臂轴末端余量 50 mm</text>
+   </g>
+   <g id="patch_24">
+    <path d="M 352.999489 212.678754
+Q 312.249264 211.48609 274.462199 196.971642
+" style="fill: none; stroke: #475569; stroke-linecap: round"/>
+    <path d="M 276.936036 199.678694
+L 274.462199 196.971642
+L 278.112143 196.616804
+" style="fill: none; stroke: #475569; stroke-linecap: round"/>
+   </g>
+   <g id="text_16">
+    <g id="patch_25">
+     <path d="M 357.204944 223.047405
+L 411.242944 223.047405
+Q 413.046944 223.047405 413.046944 221.243405
+L 413.046944 201.96828
+Q 413.046944 200.16428 411.242944 200.16428
+L 357.204944 200.16428
+Q 355.400944 200.16428 355.400944 201.96828
+L 355.400944 221.243405
+Q 355.400944 223.047405 357.204944 223.047405
+z
+" style="fill: #f8fafc; stroke: #94a3b8; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <!-- 平行姿态 $q=0$ -->
+    <g style="fill: #334155" transform="translate(357.204944 209.591718)">
+     <text>
+      <tspan x="0" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #334155">平</tspan>
+      <tspan x="8.1875" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #334155">行</tspan>
+      <tspan x="16.375" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #334155">姿</tspan>
+      <tspan x="24.5625" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #334155">态</tspan>
+      <tspan x="32.75" y="-0.28125" style="font-size: 8.2px; font-family: 'SimSun'; fill: #334155"> </tspan>
+      <tspan x="36.84375" y="-0.28125" style="font-style: italic; font-size: 8.2px; font-family: 'STIXGeneral'; fill: #334155">q</tspan>
+      <tspan x="42.577515" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #334155">=</tspan>
+      <tspan x="49.825975" y="-0.28125" style="font-size: 8.2px; font-family: 'STIXGeneral'; fill: #334155">0</tspan>
+     </text>
+    </g>
+    <text style="font-size: 8.2px; font-family: 'SimSun', 'Microsoft YaHei', 'Times New Roman', 'DejaVu Serif', serif; fill: #334155" transform="translate(357.204944 219.513718)">单侧间隙 5 mm</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p43cc35a161">
+   <rect x="4.32" y="4.328764" width="476.223371" height="304.92"/>
+  </clipPath>
+ </defs>
+</svg>

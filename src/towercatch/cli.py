@@ -6,7 +6,8 @@ sweep         对早期夹持模型单个参数逐值扫描并汇总指标
 plot          从已有壳体夹持运行目录重画图
 cad-sim       运行 CAD 吊绳支脚落轨接载仿真
 drone-sim     运行四旋翼携一级火箭落轨接载仿真
-cad-plot      绘制 CAD 支脚落轨受力对照图
+cad-plot      绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）
+drone-plot    绘制四旋翼携箭追踪、推力与载荷转移图（双导出 PDF + PNG）
 record-cad    录制 CAD 吊绳接载双视角演示视频
 record-drone  录制四旋翼携箭接载双视角演示视频
 
@@ -23,6 +24,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
+from ._maniplot import DEFAULT_PRESET, VALID_PRESETS
 from .config import ConfigError, load_config, parse_override, project_root
 from .preflight import format_report, has_failures, run_preflight
 
@@ -150,8 +152,8 @@ def _cmd_plot(args) -> int:
     run_dir = Path(args.run_dir)
     df = pd.read_csv(run_dir / "timeseries.csv")
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
-    out = plot_run(df, summary["meta"], run_dir / "plot.png")
-    print(f"已写出 {out}")
+    out = plot_run(df, summary["meta"], run_dir / "plot.png", preset=args.preset)
+    print(f"已写出 {out} 与 {out.with_suffix('.pdf')}")
     return 0
 
 
@@ -170,8 +172,16 @@ def _cmd_drone_sim(args) -> int:
 def _cmd_cad_plot(args) -> int:
     from .rail.forces_plot import plot_cad_forces
 
-    plot_cad_forces(args.csv, args.output, export_pdf=args.pdf)
-    print(f"已写出 {args.output}")
+    for saved in plot_cad_forces(args.csv, args.output, export_pdf=True, preset=args.preset):
+        print(f"已写出 {saved}")
+    return 0
+
+
+def _cmd_drone_plot(args) -> int:
+    from .rail.forces_plot import plot_drone_catch
+
+    for saved in plot_drone_catch(args.csv, args.output, preset=args.preset):
+        print(f"已写出 {saved}")
     return 0
 
 
@@ -218,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("plot", help="从运行目录重画图")
     p.add_argument("run_dir")
+    p.add_argument("--preset", choices=VALID_PRESETS, default=DEFAULT_PRESET, help="maniplot 风格预设")
     p.set_defaults(func=_cmd_plot)
 
     p = sub.add_parser("cad-sim", help="运行 CAD 吊绳支脚落轨接载仿真")
@@ -228,11 +239,18 @@ def main(argv: list[str] | None = None) -> int:
     _add_rail_sim_opts(p, root / "outputs" / "drone_demo")
     p.set_defaults(func=_cmd_drone_sim)
 
-    p = sub.add_parser("cad-plot", help="绘制 CAD 支脚落轨受力对照图")
+    p = sub.add_parser("cad-plot", help="绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）")
     p.add_argument("--csv", type=Path, default=root / "outputs" / "cad_demo" / "trajectory.csv")
     p.add_argument("--output", type=Path, default=root / "outputs" / "cad_demo" / "contact_forces.png")
-    p.add_argument("--pdf", action="store_true", help="同时导出矢量 PDF")
+    p.add_argument("--preset", choices=VALID_PRESETS, default=DEFAULT_PRESET, help="maniplot 风格预设")
+    p.add_argument("--pdf", action="store_true", help="兼容保留参数（默认已同时导出 PDF）")
     p.set_defaults(func=_cmd_cad_plot)
+
+    p = sub.add_parser("drone-plot", help="绘制四旋翼携箭追踪、推力与载荷转移图（双导出 PDF + PNG）")
+    p.add_argument("--csv", type=Path, default=root / "outputs" / "drone_demo" / "trajectory.csv")
+    p.add_argument("--output", type=Path, default=root / "outputs" / "drone_demo" / "flight_and_forces.png")
+    p.add_argument("--preset", choices=VALID_PRESETS, default=DEFAULT_PRESET, help="maniplot 风格预设")
+    p.set_defaults(func=_cmd_drone_plot)
 
     default_glb = root / "cad" / "exports" / "TowerCatch_parallel.glb"
     p = sub.add_parser("record-cad", help="录制 CAD 吊绳接载双视角演示视频")

@@ -37,10 +37,14 @@ def test_replot_from_run_dir(tmp_path):
     main(["run", "--plant", "toy", "--out", str(tmp_path), "--no-plot"])
     run_dir = next(tmp_path.iterdir())
     assert not (run_dir / "plot.png").exists()
-    assert main(["plot", str(run_dir)]) == 0 and (run_dir / "plot.png").exists()
+    assert main(["plot", str(run_dir)]) == 0
+    assert (run_dir / "plot.png").exists() and (run_dir / "plot.pdf").exists()
 
 
-@pytest.mark.parametrize("subcmd", ["cad-sim", "drone-sim", "cad-plot", "record-cad", "record-drone"])
+@pytest.mark.parametrize(
+    "subcmd",
+    ["cad-sim", "drone-sim", "cad-plot", "drone-plot", "record-cad", "record-drone"],
+)
 def test_rail_subcommands_help(subcmd, capsys):
     with pytest.raises(SystemExit) as exc:
         main([subcmd, "--help"])
@@ -63,4 +67,30 @@ def test_cad_plot_cli(tmp_path):
         }
     ).to_csv(csv_path, index=False)
     rc = main(["cad-plot", "--csv", str(csv_path), "--output", str(out_png)])
-    assert rc == 0 and out_png.exists()
+    assert rc == 0 and out_png.exists() and out_png.with_suffix(".pdf").exists()
+
+
+def test_drone_plot_cli(tmp_path):
+    csv_path = tmp_path / "drone_trajectory.csv"
+    out_png = tmp_path / "flight_and_forces.png"
+    pd.DataFrame(
+        {
+            "t": [0.0, 1.0, 2.0, 3.0, 4.0],
+            "ref_x": [1.26] * 5,
+            "ref_y": [0.0] * 5,
+            "ref_z": [4.0, 2.4, 2.4, 2.0, 1.9875],
+            "rocket_x": [2.8, 1.27, 1.26, 1.26, 1.26],
+            "rocket_y": [0.2, 0.01, 0.0, 0.0, 0.0],
+            "rocket_z": [4.0, 2.4, 2.4, 2.0, 1.9875],
+            "rotor_1_N": [40.0, 39.0, 39.0, 20.0, 0.0],
+            "rotor_2_N": [39.0, 39.0, 39.0, 20.0, 0.0],
+            "rotor_3_N": [40.0, 39.5, 39.5, 20.0, 0.0],
+            "rotor_4_N": [38.0, 39.5, 39.5, 20.0, 0.0],
+            "drone_thrust_N": [157.0, 157.0, 157.0, 80.0, 0.0],
+            "support_l_N": [0.0, 0.0, 0.0, 39.0, 78.5],
+            "support_r_N": [0.0, 0.0, 0.0, 39.0, 78.5],
+            "phase": ["approach", "hover", "descent", "transfer", "hold"],
+        }
+    ).to_csv(csv_path, index=False)
+    rc = main(["drone-plot", "--csv", str(csv_path), "--output", str(out_png)])
+    assert rc == 0 and out_png.exists() and out_png.with_suffix(".pdf").exists()

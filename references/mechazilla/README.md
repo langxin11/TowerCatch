@@ -22,7 +22,7 @@
 
 ![Flight 5 塔侧视角第9.5秒，助推器进入双臂之间](tower-09p5s.jpg)
 
-Flight 5 捕获短片 00:09.5。箭体上段、展开的栅格舵、画面下方的两条臂梁同时入镜，适合与台架的[张开和落座装配](../../docs/04_text2cad_workflow.md)对照。[SpaceX 塔侧原帖](https://x.com/SpaceX/status/1845922924315938922) · [完整塔侧短片](https://video.twimg.com/ext_tw_video/1845922604009639947/pu/vid/avc1/1920x1080/65A93l9z-UH7kgVs.mp4?tag=14)
+Flight 5 捕获短片 00:09.5。箭体上段、展开的栅格舵、画面下方的两条臂梁同时入镜，适合与台架的[张开和落座装配](../../docs/02_cad_assembly.md)对照。[SpaceX 塔侧原帖](https://x.com/SpaceX/status/1845922924315938922) · [完整塔侧短片](https://video.twimg.com/ext_tw_video/1845922604009639947/pu/vid/avc1/1920x1080/65A93l9z-UH7kgVs.mp4?tag=14)
 
 另外两张照片可对照整体姿态：
 

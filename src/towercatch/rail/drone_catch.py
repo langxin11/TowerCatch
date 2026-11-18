@@ -18,6 +18,7 @@ from .hoist_catch import (
     CLOSED,
     CLOSE_DURATION,
     DT,
+    compute_seating_metrics,
     contact_loads,
     elem,
     make_model,
@@ -330,6 +331,7 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
         ground_contact=bool(df.ground_contact.any()),
         mujoco_version=mujoco.__version__,
     )
+    summary.update(compute_seating_metrics(df, weight, HOLD_WINDOW))
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return bool(held)

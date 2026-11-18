@@ -1,4 +1,5 @@
-"""仿真前检查（不需要 MuJoCo）：把 docs/06 的"阶段 0：几何和单位"与摩擦承载条件做成可执行检查。
+"""仿真前检查（不需要 MuJoCo）：把 docs/legacy_shell_clamp/validation_plan.md 的"阶段 0：几何和单位"
+与摩擦承载条件做成可执行检查。
 
 状态：PASS 通过；WARN 可疑但可继续；FAIL 必须先修；INFO 仅供参考。
 """
@@ -65,7 +66,11 @@ def run_preflight(cfg: Config, info: MjcfInfo | None = None) -> list[Check]:
                 add(PASS, "张开姿态下降空间", f"每侧间隙 {g_min:.0f} mm")
         else:
             if g_min < 0:
-                add(FAIL, f"初始穿透 {label}", f"每侧穿透 {-g_min:.1f} mm（违反 docs/06 验收条件）")
+                add(
+                    FAIL,
+                    f"初始穿透 {label}",
+                    f"每侧穿透 {-g_min:.1f} mm（违反 docs/legacy_shell_clamp/validation_plan.md 验收条件）",
+                )
             elif g_min < pf.min_clearance_mm:
                 add(WARN, f"初始间隙 {label}", f"最小间隙仅 {g_min:.2f} mm")
             else:
@@ -106,7 +111,7 @@ def run_preflight(cfg: Config, info: MjcfInfo | None = None) -> list[Check]:
     add(PASS if inside else FAIL, "pad 高度在火箭壳体范围内",
         f"pad z={pad_z:.2f} m，火箭 z∈[{z_lo:.2f}, {z_hi:.2f}] m")
 
-    # ---- 6 摩擦承载（README / docs/03 的核心物理边界）-----------------------
+    # ---- 6 摩擦承载（docs/legacy_shell_clamp/workflow_and_control.md 的核心物理边界）---
     lever = ph.contact_lever(L_arm, q_touch[0] if q_touch[0] is not None else 0.0, center)
     n_max = ph.max_normal_force_from_torque(ctl.torque_limit_Nm, lever)
     add(INFO, "摩擦承载",

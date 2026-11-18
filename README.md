@@ -14,7 +14,7 @@ TowerCatch 是一套塔式助推器回收台架的简化模型。目前主要调
 | 空间桁架抱臂根部与滑架上下同轴承重关系 | [臂根空间桁架与承重座近景](cad/exports/root_detail.png) · [包塔滑架近景](cad/exports/carriage_detail.png) |
 | 落座时支脚和轨怎么接触 | [接头局部图](cad/exports/catch_detail.png) · [偏移俯视图](cad/exports/offset_plan.png) · [生成落座总装（STEP / GLB）](#本地生成总装) |
 | 开臂后给助推器留出多少空间 | [生成张开总装（STEP / GLB）](#本地生成总装) |
-| 名义尺寸、坐标和零件原点 | [CAD 装配说明](docs/04_text2cad_workflow.md) |
+| 名义尺寸、坐标和零件原点 | [CAD 装配说明](docs/02_cad_assembly.md) |
 
 ## 修改模型
 
@@ -46,11 +46,11 @@ cad/.venv/Scripts/python.exe cad/assembly.py
 在项目根目录运行以下命令可重算轨迹并录制视频。两段演示的每个 MuJoCo 机位都以 1920 × 1080 渲染，再裁切排入双视图画面；成片为 1920 × 1080、恒定 30 帧/秒。录制使用上面的 CAD 总装 GLB，需要 FFmpeg 和中文字库。无人机采用演示用的质量、惯量、旋翼布局和推力限值。
 
 ```powershell
-uv run python scripts/simulate_drone_catch.py
-uv run python scripts/record_drone_demo.py
+uv run towercatch drone-sim
+uv run towercatch record-drone
 ```
 
-`outputs/drone_demo/trajectory.csv` 保存逐步参考位置、实际位姿、推力和接触力，`summary.json` 汇总跟踪和接载结果。视频中的左右轨支承力均按世界坐标向上为正，轨道局部力的正方向见[左右轨坐标系](docs/08_pin_and_rail_dynamics_roadmap.md#左右轨的力坐标系)。
+亦可通过原脚本入口 `uv run python scripts/simulate_drone_catch.py` 与 `uv run python scripts/record_drone_demo.py` 直接调用。`outputs/drone_demo/trajectory.csv` 保存逐步参考位置、实际位姿、推力和接触力，`summary.json` 汇总跟踪和接载结果。视频中的左右轨支承力均按世界坐标向上为正，轨道局部力的正方向见[左右轨坐标系](docs/03_rail_and_drone_dynamics.md#左右轨的力坐标系)。
 
 ## 组会演示：用 CAD 总装模拟支脚落轨
 
@@ -59,23 +59,23 @@ uv run python scripts/record_drone_demo.py
 在项目根目录运行以下命令可重新录制，需要系统能调用 FFmpeg，并有中文字库可供视频标注。如缺少本地 GLB，先按上面的步骤生成总装。
 
 ```powershell
-uv run python scripts/simulate_cad_catch.py
-uv run python scripts/record_demo.py
+uv run towercatch cad-sim
+uv run towercatch record-cad
 ```
 
-运行 `uv run python scripts/plot_cad_forces.py` 可以从同一轨迹生成 `outputs/cad_demo/contact_forces.png`，对照卸载全过程和落座瞬间的原始、滤波反力。
+运行 `uv run towercatch cad-plot`（或 `uv run python scripts/plot_cad_forces.py`）可以从同一轨迹生成 `outputs/cad_demo/contact_forces.png`，对照卸载全过程和落座瞬间的原始、滤波反力；原脚本入口 `scripts/simulate_cad_catch.py` 与 `scripts/record_demo.py` 同样保持兼容。
 
 演示对应的逐步数据和结果保存在 `outputs/cad_demo/trajectory.csv` 和 `summary.json`。原始轨面竖向反力为 `support_l_N` 和 `support_r_N`，对应的 One Euro 输出为 `filtered_support_l_N` 和 `filtered_support_r_N`，吊载张力为 `hoist_T`，单位均为牛顿。CAD 外形参与渲染，动力学采用按 CAD 尺寸生成的支脚、轨面、导坡及侧垫碰撞几何。质量、惯量和接触参数属于演示假设。
 
-## 运行早期夹持仿真
+## 全仓验证与早期夹持仿真
 
-仓库另附一套独立的侧向夹持模型，通过主动导纳调节法向力，默认工况由吊绳承担全部重量。原始力和 One Euro 滤波反馈可在时序数据中对照。控制方程与信号流见[夹持控制说明](docs/03_workflow_and_control.md)。
+项目另附一套独立的早期壳体侧向夹持模型（`src/towercatch/` 根模块），通过主动导纳调节法向力，默认工况由吊绳承担全部重量。原始力和 One Euro 滤波反馈可在时序数据中对照。控制方程与信号流见[夹持控制说明](docs/legacy_shell_clamp/workflow_and_control.md)。
 
 ```powershell
 uv sync --locked
+uv run python scripts/verify_all.py
 uv run towercatch preflight
 uv run towercatch run
-uv run pytest -q
 ```
 
-单次运行在 `outputs/` 下生成时序数据 `timeseries.csv`、参数、摘要和曲线。运行结果保留在本机。其他设计说明和资料见[文档索引](docs/README.md)与[参考来源](references/SOURCES.md)。
+`verify_all.py` 按顺序执行全仓 Ruff 检查、Preflight 自检、全套 Pytest 回归测试（含壳体夹持、CAD 支脚落轨与四旋翼接载）以及闭环冒烟。单次 `towercatch run` 在 `outputs/` 下生成时序数据 `timeseries.csv`、参数、摘要和曲线，运行结果保留在本机。其他设计说明和资料见[文档索引](docs/README.md)与[参考来源](references/SOURCES.md)。

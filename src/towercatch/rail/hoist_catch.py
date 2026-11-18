@@ -199,6 +199,45 @@ def contact_loads(model, data, feet, tracks, rail_sites, ground):
     return world_force[:, 2], rail_force, rail_friction, bool(grounded)
 
 
+def compute_seating_metrics(df: pd.DataFrame, weight: float, hold_start_s: float) -> dict:
+    """Compute standardized foot-on-rail contact, roll tilt, and load-transfer summary metrics."""
+    left_contact = df[df.support_l_N > 1.0]
+    right_contact = df[df.support_r_N > 1.0]
+    t_left = float(left_contact.t.iloc[0]) if len(left_contact) else None
+    t_right = float(right_contact.t.iloc[0]) if len(right_contact) else None
+    diff_ms = (
+        float(abs(t_left - t_right) * 1000.0)
+        if (t_left is not None and t_right is not None)
+        else None
+    )
+
+    any_contact = (df.support_l_N > 0) | (df.support_r_N > 0)
+    window = df.iloc[int(np.flatnonzero(any_contact)[0]) :] if any_contact.any() else df
+    qw = window.rocket_qw.to_numpy()
+    qx = window.rocket_qx.to_numpy()
+    qy = window.rocket_qy.to_numpy()
+    qz = window.rocket_qz.to_numpy()
+    roll_deg = np.rad2deg(
+        np.arctan2(np.abs(2.0 * (qw * qx - qy * qz)), 1.0 - 2.0 * (qx**2 + qy**2))
+    )
+
+    hold = df[df.t >= hold_start_s]
+    load_fraction = (
+        float((hold.support_l_N + hold.support_r_N).mean() / weight)
+        if (len(hold) and weight > 0)
+        else None
+    )
+    return {
+        "pin_contact_time_left_s": t_left,
+        "pin_contact_time_right_s": t_right,
+        "pin_seating_time_diff_ms": diff_ms,
+        "rail_vertical_force_peak_left": float(df.support_l_N.max()),
+        "rail_vertical_force_peak_right": float(df.support_r_N.max()),
+        "rocket_max_roll_tilt_deg": float(roll_deg.max()) if len(roll_deg) else None,
+        "final_load_on_rails_fraction": load_fraction,
+    }
+
+
 def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
     out_dir = Path(out_dir)
     out_dir.mkdir(exist_ok=True, parents=True)
@@ -314,6 +353,7 @@ def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
         ground_contact=bool(df.ground_contact.any()),
         mujoco_version=mujoco.__version__,
     )
+    summary.update(compute_seating_metrics(df, WEIGHT, 4.0))
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return held

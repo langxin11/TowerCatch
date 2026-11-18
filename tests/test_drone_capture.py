@@ -66,3 +66,10 @@ def test_four_rotors_deliver_rigid_payload_to_both_rails(tmp_path):
     assert (hold.support_l_N + hold.support_r_N - weight).abs().max() < weight * 0.02
     for side, sign in (("l", 1), ("r", -1)):
         np.testing.assert_allclose(df[f"rail_{side}_force_y_N"], sign * df[f"support_{side}_N"], atol=1e-12)
+    assert result["pin_contact_time_left_s"] == pytest.approx(result["bilateral_contact_s"])
+    assert result["pin_contact_time_right_s"] == pytest.approx(result["bilateral_contact_s"])
+    assert result["pin_seating_time_diff_ms"] == pytest.approx(0.0)
+    assert result["rail_vertical_force_peak_left"] == pytest.approx(result["peak_support_N"][0])
+    assert result["rail_vertical_force_peak_right"] == pytest.approx(result["peak_support_N"][1])
+    assert result["rocket_max_roll_tilt_deg"] < 0.1
+    assert result["final_load_on_rails_fraction"] == pytest.approx(1.0, abs=0.02)

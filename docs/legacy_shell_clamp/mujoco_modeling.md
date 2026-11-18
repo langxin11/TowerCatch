@@ -1,6 +1,6 @@
-# 05 现有 MuJoCo 模型说明
+# 现有 MuJoCo 模型说明
 
-`simulation/mjcf/towercatch_minimal.xml` 是壳体摩擦夹持模型：固定支座、两根独立旋转臂、侧向接触垫、自由圆柱箭体和地面。没有承力接头、顶轨、滑架升降、吊绳摆动或飞行控制。几何与关节方向见 [02](02_geometry_and_coordinates.md)。
+`simulation/mjcf/towercatch_minimal.xml` 是壳体摩擦夹持模型：固定支座、两根独立旋转臂、侧向接触垫、自由圆柱箭体和地面。没有承力接头、顶轨、滑架升降、吊绳摆动或飞行控制。几何与关节方向见[几何与坐标](geometry_and_coordinates.md)。
 
 ## 动力学与驱动
 
@@ -22,4 +22,4 @@
 
 `src/towercatch/mujoco_plant.py` 每步施加力矩和吊载力，执行 `mj_step` 后用 `mj_forward` 更新当前状态的传感器读数。吊载只通过 `xfrc_applied` 在箭体质心施加竖直向上的力，没有水平约束或吊点偏心力矩。默认转移比例为零，即吊载承担全部重量；这类运行只能评价侧向接触，不能证明抱臂独立承重。
 
-运行与验收方法见 [06](06_validation_plan.md)；接头与轨面接载的后续模型设计见 [08](08_pin_and_rail_dynamics_roadmap.md)。
+运行与验收方法见[验证计划](validation_plan.md)；当前接头与轨面落座动力学见[支脚落轨与四旋翼动力学](../03_rail_and_drone_dynamics.md)与[验证路线图](../04_validation_roadmap.md)。

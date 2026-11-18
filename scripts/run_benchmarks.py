@@ -1,6 +1,7 @@
 """TowerCatch 四大基准场景对照评测脚本。
 
-评测工况对照（详见 docs/03_workflow_and_control.md 与 docs/06_validation_plan.md）：
+评测工况对照（详见 docs/legacy_shell_clamp/workflow_and_control.md 与
+docs/legacy_shell_clamp/validation_plan.md）：
 Case A: 位置闭合基线 (Position Control)
 Case B: 位置闭合 + 被动缓冲 (Position + Soft Solref)
 Case C: 主动导纳控制 (Admittance Control)

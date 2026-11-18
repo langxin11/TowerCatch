@@ -1,6 +1,6 @@
-# 02 壳体夹持模型的几何与坐标
+# 壳体夹持模型的几何与坐标
 
-本文对应 `simulation/mjcf/towercatch_minimal.xml`，用于复核旧夹持仿真。当前接头与轨面 CAD 的尺寸与装配另见 [04](04_text2cad_workflow.md)，两者的标高和碰撞形状不同。
+本文对应 `simulation/mjcf/towercatch_minimal.xml`，用于复核旧夹持仿真。当前接头与轨面 CAD 的尺寸与装配另见 [02 一级助推器 CAD 装配](../02_cad_assembly.md)，两者的标高和碰撞形状不同。
 
 ## 坐标与关节
 

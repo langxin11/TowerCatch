@@ -26,6 +26,13 @@ def test_cad_feet_support_booster_after_hoist_transfer(tmp_path):
     assert (hold[["support_l_N", "support_r_N"]] > 45).all().all()
     assert (hold.support_l_N + hold.support_r_N - 12 * 9.81).abs().max() < 1
     assert hold.rocket_z.max() - hold.rocket_z.min() < 0.001
+    assert result["pin_contact_time_left_s"] == pytest.approx(result["bilateral_contact_s"])
+    assert result["pin_contact_time_right_s"] == pytest.approx(result["bilateral_contact_s"])
+    assert result["pin_seating_time_diff_ms"] == pytest.approx(0.0)
+    assert result["rail_vertical_force_peak_left"] == pytest.approx(result["peak_support_N"][0])
+    assert result["rail_vertical_force_peak_right"] == pytest.approx(result["peak_support_N"][1])
+    assert result["rocket_max_roll_tilt_deg"] < 0.1
+    assert result["final_load_on_rails_fraction"] == pytest.approx(1.0, abs=0.02)
 
     model = mj.MjModel.from_xml_path(str(tmp_path / "catch.xml"))
     data = mj.MjData(model)

@@ -46,6 +46,7 @@ def make_model(dt=DT):
     """Use millimetre CAD dimensions for geometry, SI for MuJoCo dynamics."""
     root = ET.Element("mujoco", model="CAD nominal catch")
     elem(root, "compiler", angle="radian", autolimits="true")
+    elem(elem(root, "visual"), "global", offwidth="1920", offheight="1080")
     elem(
         root,
         "option",

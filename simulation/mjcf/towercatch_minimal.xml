@@ -11,7 +11,7 @@
   -->
   <compiler angle="radian" autolimits="true"/>
   <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic" iterations="80"/>
-  <visual><global offwidth="1280" offheight="800"/></visual>
+  <visual><global offwidth="1920" offheight="1080"/></visual>
   <default>
     <joint damping="1.0" armature="0.02" limited="true"/>
     <geom condim="4" friction="0.8 0.01 0.001" solref="0.01 1" solimp="0.95 0.99 0.001"/>

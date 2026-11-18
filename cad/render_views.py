@@ -6,13 +6,20 @@ import vtk
 import cadquery as cq
 from PIL import Image, ImageDraw, ImageFont
 
+try:
+    from .assembly import build, measure_seat
+    from .catch_geometry import (
+        BOOSTER_X, FULL_STACK_HEIGHT, HINGE_OFFSET_Y, HINGE_X, HINGE_Z, RAIL_TOP_Z,
+        SHELL_RADIUS, TOWER_HEIGHT, TOWER_CENTRE_X, TOWER_BASE_WIDTH,
+    )
+except ImportError:
+    from assembly import build, measure_seat
+    from catch_geometry import (
+        BOOSTER_X, FULL_STACK_HEIGHT, HINGE_OFFSET_Y, HINGE_X, HINGE_Z, RAIL_TOP_Z,
+        SHELL_RADIUS, TOWER_HEIGHT, TOWER_CENTRE_X, TOWER_BASE_WIDTH,
+    )
+
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
-from assembly import build, measure_seat
-from catch_geometry import (
-    BOOSTER_X, FULL_STACK_HEIGHT, HINGE_OFFSET_Y, HINGE_X, HINGE_Z, RAIL_TOP_Z,
-    SHELL_RADIUS, TOWER_HEIGHT, TOWER_CENTRE_X, TOWER_BASE_WIDTH,
-)
 
 
 def mesh(shape):
@@ -97,7 +104,11 @@ def render(scene, path, position, target, scale, size, up=(0,0,1)):
 
 
 def caption_font(size):
-    font_path = next((p for p in [Path('C:/Windows/Fonts/msyh.ttc'), Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')] if p.exists()), None)
+    candidates = [
+        Path('C:/Windows/Fonts/msyh.ttc'),
+        Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'),
+    ]
+    font_path = next((p for p in candidates if p.exists()), None)
     return ImageFont.truetype(str(font_path), size) if font_path else ImageFont.load_default(size=size)
 
 
@@ -152,7 +163,8 @@ def annotate_plan(path, centre_x, scale, base_center_x, base_size):
     for end, caption in (((130,origin[1]),'+Y'),((origin[0],origin[1]-100),'+X')):
         draw.line((origin,end),fill=ink,width=4)
         draw.ellipse((end[0]-4,end[1]-4,end[0]+4,end[1]+4),fill=ink)
-        draw.text((end[0]-44 if caption == '+Y' else end[0]+10,end[1]-15),caption,font=caption_font(24),fill=ink)
+        label_pos = (end[0] - 44 if caption == '+Y' else end[0] + 10, end[1] - 15)
+        draw.text(label_pos, caption, font=caption_font(24), fill=ink)
     picture.save(path)
 
 
@@ -221,7 +233,11 @@ def render_details(parts, output):
     carriage, target, scale = carriage_context(parts)
     render(actors(carriage), output/'carriage_detail.png',
            (target[0]+1800,-2700,target[2]+800), target, scale, (1800,1500))
-    label(output/'carriage_detail.png', '包塔随动滑架与上下同轴承重座', '上下横梁双轴承座 + 双后立柱分担承重 · 滑靴导向与插销锁定')
+    label(
+        output / 'carriage_detail.png',
+        '包塔随动滑架与上下同轴承重座',
+        '上下横梁双轴承座 + 双后立柱分担承重 · 滑靴导向与插销锁定',
+    )
 
     cassette = [part for part in parts if '/left_arm/' in part[1] and 'shell_buffer' in part[1]]
     # A translucent, cropped piece of the actual tank keeps the two cylinder
@@ -238,7 +254,11 @@ def render_details(parts, output):
     target = (BOOSTER_X, 105, HINGE_Z+5)
     render(buffer_scene, output/'buffer_detail.png', (BOOSTER_X+1100,-1700,HINGE_Z+650),
            target, 300, (1800,1150))
-    label(output/'buffer_detail.png', '500 mm 长条凸弧缓冲盒', '轴沿 +X · YZ 截面 R100 · 壳体半透明显示名义切点')
+    label(
+        output / 'buffer_detail.png',
+        '500 mm 长条凸弧缓冲盒',
+        '轴沿 +X · YZ 截面 R100 · 壳体半透明显示名义切点',
+    )
 
 
 def render_root_detail(parts, output):
@@ -294,7 +314,12 @@ def render_root_detail(parts, output):
                 picture.paste(panel,(index*width,header))
     draw = ImageDraw.Draw(picture)
     draw.text((45,24),'三弦空间桁架臂根 · 上下同轴框架承重座',font=caption_font(40),fill='#263C48')
-    draw.text((47,85),'实际实体局部裁切 · 滑架半透明以显示上下承重座与旁路立柱 · 平行捕获姿态',font=caption_font(26),fill='#5F737F')
+    draw.text(
+        (47, 85),
+        '实际实体局部裁切 · 滑架半透明以显示上下承重座与旁路立柱 · 平行捕获姿态',
+        font=caption_font(26),
+        fill='#5F737F',
+    )
     for index,(position,caption) in enumerate(views):
         offset=index*width
         draw.text((offset+35,137),caption,font=caption_font(26),fill='#304957')
@@ -302,7 +327,12 @@ def render_root_detail(parts, output):
                 ('left_root_diagonal_brace','随臂旋转：根部三角下斜撑（含端套）',(offset+670,header+695),'#A06316'),
                 ('left_hinge_hub','臂根动力/圆杆承插过渡座',(offset+35,header+65),'#A06316'),
                 ('drive_left_upper_bearing_mount','滑架上横梁同轴轴承座',(offset+650,header+65),'#386F88'),
-                ('drive_left_frame_pillars','双后立柱 + 下推力轴承座（旁路电机）',(offset+25,header+775),'#386F88')]
+                (
+                    'drive_left_frame_pillars',
+                    '双后立柱 + 下推力轴承座（旁路电机）',
+                    (offset + 25, header + 775),
+                    '#386F88',
+                )]
         for name,text,anchor,ink in tags:
             centre=placed[name].Center()
             point=project((centre.x,centre.y,centre.z),position,offset)
@@ -314,8 +344,18 @@ def render_root_detail(parts, output):
             draw.rectangle((anchor[0]-7,anchor[1]-4,anchor[0]+tw+7,anchor[1]+36),fill='#F8FAFB')
             draw.text(anchor,text,font=font,fill=ink)
     draw.line((width,header,width,picture.height-footer),fill='#CED7DB',width=2)
-    draw.text((45,header+height+25),'主承力路径：空间桁架抱臂 → 上耳板转毂 + 下延伸同轴轴套 → 滑架上下横梁轴承座及后侧双立柱。',font=caption_font(27),fill='#A06316')
-    draw.text((45,header+height+78),'电机解耦保护：回转电机居中仅输出扭矩，竖向载荷与倾覆弯矩由上下轴承座直接传至滑架主框。',font=caption_font(27),fill='#386F88')
+    draw.text(
+        (45, header + height + 25),
+        '主承力路径：空间桁架抱臂 → 上耳板转毂 + 下延伸同轴轴套 → 滑架上下横梁轴承座及后侧双立柱。',
+        font=caption_font(27),
+        fill='#A06316',
+    )
+    draw.text(
+        (45, header + height + 78),
+        '电机解耦保护：回转电机居中仅输出扭矩，竖向载荷与倾覆弯矩由上下轴承座直接传至滑架主框。',
+        font=caption_font(27),
+        fill='#386F88',
+    )
     picture.save(output/'root_detail.png')
 
 
@@ -364,8 +404,12 @@ def render_catch_section(parts, output):
     leader(project(foot_y,rail_z),(1690,600),(1580,600),'脚底与轨面接触')
     leader(project(SHELL_RADIUS,HINGE_Z),(1615,980),(1510,980),'凸弧侧向缓冲层')
     leader(project(115,rail_z+35),(1195,235),(785,200),'助推器壳体 / 承力环框')
-    draw.text((65,1315), f'实测脚底 Z {foot.zmin:.3f}  |  轨面 Z {rail_z:.3f}  |  垂直接触间隙 {foot.zmin-rail_z:.3f}',
-              font=caption_font(26),fill='#304957')
+    draw.text(
+        (65, 1315),
+        f'实测脚底 Z {foot.zmin:.3f}  |  轨面 Z {rail_z:.3f}  |  垂直接触间隙 {foot.zmin - rail_z:.3f}',
+        font=caption_font(26),
+        fill='#304957',
+    )
     picture.save(path)
 
 
@@ -375,7 +419,12 @@ def render_offset_plan(output):
     canvas = Image.new('RGB',(width*3,height+header+footer),'#F8FAFB')
     draw = ImageDraw.Draw(canvas)
     draw.text((48,25),'纵向偏移落座 · -80 / 0 / +80 mm',font=caption_font(40),fill='#263C48')
-    draw.text((50,91),'在支脚中部水平剖切 · 蓝圈为圆柱支脚 · +X 向上 / +Y 向左 · 尺寸单位 mm',font=caption_font(27),fill='#5F737F')
+    draw.text(
+        (50, 91),
+        '在支脚中部水平剖切 · 蓝圈为圆柱支脚 · +X 向上 / +Y 向左 · 尺寸单位 mm',
+        font=caption_font(27),
+        fill='#5F737F',
+    )
     scale, target_x = 335, BOOSTER_X-10
     px = height/(2*scale)
     with TemporaryDirectory(dir=output) as directory:
@@ -404,7 +453,12 @@ def render_offset_plan(output):
             canvas.paste(Image.open(panel),(index*width,header))
             draw.rectangle((index*width+35,header+12,index*width+355,header+66),fill='#F8FAFB')
             offset_label = f'{offset:+d}' if offset else '0'
-            draw.text((index*width+50,header+20),f'ΔX = {offset_label} mm',font=caption_font(33),fill='#263C48')
+            draw.text(
+                (index * width + 50, header + 20),
+                f'ΔX = {offset_label} mm',
+                font=caption_font(33),
+                fill='#263C48',
+            )
             foot = placed['booster_left_catch_foot'].BoundingBox()
             rail = placed['left_bearing_rail'].BoundingBox()
             measured = measure_seat(placed['booster_left_catch_foot'], placed['left_bearing_rail'])
@@ -447,7 +501,14 @@ def main():
     scene = actors(parts)
     centre_z = TOWER_HEIGHT / 2
     scale = centre_z + 350
-    render(scene, output/'overview.png', (4400,-5700,centre_z+1750), (550,0,centre_z), centre_z+500, (1800,2200))
+    render(
+        scene,
+        output / 'overview.png',
+        (4400, -5700, centre_z + 1750),
+        (550, 0, centre_z),
+        centre_z + 500,
+        (1800, 2200),
+    )
     label(output/'overview.png', '一级助推器回收概念', '75% 塔高落座 · 三弦空间桁架抱臂 · 同轴双支承包塔滑架')
     render(scene, output/'side.png', (670,-7000,centre_z), (670,0,centre_z), scale, (1800,2200))
     label(output/'side.png', '回收侧视与塔高', '整箭高度自地面基准计，上面级仅计入尺寸')
@@ -459,7 +520,15 @@ def main():
     # Looking down from +Z with +X upwards places +Y on the left.
     base_center_x, base_size = TOWER_CENTRE_X, TOWER_BASE_WIDTH
     plan_centre_x, plan_scale = 500.0, 1450.0
-    render(scene, output/'plan.png', (plan_centre_x,0,6500), (plan_centre_x,0,1200), plan_scale, (1900,2200), up=(1,0,0))
+    render(
+        scene,
+        output / 'plan.png',
+        (plan_centre_x, 0, 6500),
+        (plan_centre_x, 0, 1200),
+        plan_scale,
+        (1900, 2200),
+        up=(1, 0, 0),
+    )
     label(output/'plan.png', '俯视 · 平行捕获姿态', '实体 CAD 装配 / 正交投影')
     annotate_plan(output/'plan.png',plan_centre_x,plan_scale,base_center_x,base_size)
     if '--changed-only' not in sys.argv:

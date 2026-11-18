@@ -113,10 +113,15 @@ def rocket_parts():
                 .threePointArc((9, -height*0.62), (14, -height))
                 .lineTo(11.7, -height).threePointArc((6.5, -height*0.60), (4, -8))
                 .close().revolve(360, (0, 0), (0, 1)).val())
-    for count, radial, length, name in ((3, 19, 57, "central"), (10, 55, 48, "middle"), (20, 97, 45, "outer")):
+    rings = ((3, 19, 57, "central"), (10, 55, 48, "middle"), (20, 97, 45, "outer"))
+    for count, radial, length, name in rings:
         nozzle = bell(length)
-        bells = [nozzle.translate((radial*math.cos(i*math.tau/count), radial*math.sin(i*math.tau/count), -943))
-                 for i in range(count)]
+        bells = [
+            nozzle.translate(
+                (radial * math.cos(i * math.tau / count), radial * math.sin(i * math.tau / count), -943)
+            )
+            for i in range(count)
+        ]
         if name == "central":
             for i, shape in enumerate(bells, start=1):
                 yield f"booster_landing_bell_{i}", shape, STAINLESS

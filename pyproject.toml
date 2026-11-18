@@ -28,7 +28,7 @@ filterwarnings = [
 
 [tool.ruff]
 line-length = 110
-src = ["src", "tests"]
+src = ["src", "tests", "scripts", "cad"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W"]

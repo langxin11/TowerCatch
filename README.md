@@ -39,6 +39,19 @@ cad/.venv/Scripts/python.exe cad/assembly.py
 
 仓库保留 10 张 PNG 预览图，可直接查看。修改模型后，运行 `cad/.venv/Scripts/python.exe cad/render_views.py` 更新预览图。
 
+## 组会演示：无人机携一级火箭下降接载
+
+[播放无人机固连一级火箭的 MuJoCo 演示（MP4）](assets/demo/drone_catch.mp4)。四旋翼通过刚性支架连接在一级火箭顶部，从塔外高空斜向进场，在双轨正上方悬停对中。抱臂在箭体下方闭合，组合体再沿竖直方向缓降，使两侧支脚落在轨面上。双侧建立支承后，四旋翼逐步减小推力，顶轨接过无人机与火箭的总重量。
+
+在项目根目录运行以下命令可重算轨迹并录制视频。两段演示的每个 MuJoCo 机位都以 1920 × 1080 渲染，再裁切排入双视图画面；成片为 1920 × 1080、恒定 30 帧/秒。录制使用上面的 CAD 总装 GLB，需要 FFmpeg 和中文字库。无人机采用演示用的质量、惯量、旋翼布局和推力限值。
+
+```powershell
+uv run python scripts/simulate_drone_catch.py
+uv run python scripts/record_drone_demo.py
+```
+
+`outputs/drone_demo/trajectory.csv` 保存逐步参考位置、实际位姿、推力和接触力，`summary.json` 汇总跟踪和接载结果。视频中的左右轨支承力均按世界坐标向上为正，轨道局部力的正方向见[左右轨坐标系](docs/08_pin_and_rail_dynamics_roadmap.md#左右轨的力坐标系)。
+
 ## 组会演示：用 CAD 总装模拟支脚落轨
 
 [播放 MuJoCo 抱臂接载动画（MP4）](assets/demo/towercatch.mp4)。画面取自 `cad/exports/TowerCatch_parallel.glb` 的塔架、滑架、左右桁架臂和助推器。12 kg 箭体以 0.2 m/s 的初速度下降，抱臂跟踪平滑闭合角指令，两侧 Ø28 支脚落在距地 2.7375 m 的顶轨上。双侧持续落座后，吊绳逐步卸载。近景与整机画面共用同一条 MuJoCo 轨迹。

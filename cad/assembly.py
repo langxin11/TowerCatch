@@ -84,7 +84,9 @@ def check_arm_sweep(groups):
         assembly = cq.Assembly(name=f"Arm_sweep_{fraction:.0%}")
         assembly.add(groups["tower"])
         assembly.add(groups["carriage"])
-        assembly.add(groups["rocket"], loc=cq.Location((BOOSTER_X, 0, SEATED_BOOSTER_Z + OPEN_LIFT_MM*fraction)))
+        assembly.add(
+            groups["rocket"], loc=cq.Location((BOOSTER_X, 0, SEATED_BOOSTER_Z + OPEN_LIFT_MM * fraction))
+        )
         for side, sign in (("left", 1), ("right", -1)):
             hinge = (HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z)
             angle = math.degrees(OPEN_ANGLE_RAD * fraction)
@@ -152,11 +154,15 @@ def check_root_sweep(groups):
         lower_bearing = carriage_by_name[f"drive_{side}_lower_bearing_ring"]
         upper_bearing = carriage_by_name[f"drive_{side}_upper_bearing_ring"]
         placed_heel = heel.moved(cq.Location((HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z)))
-        placed_bolt = parts[f"{side}_hub_bolt_01"].moved(cq.Location((HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z)))
+        placed_bolt = parts[f"{side}_hub_bolt_01"].moved(
+            cq.Location((HINGE_X, sign * HINGE_OFFSET_Y, HINGE_Z))
+        )
         lower_gap = placed_heel.distance(lower_bearing)
         upper_gap = placed_bolt.distance(upper_bearing)
         if not (math.isclose(lower_gap, 1.0, abs_tol=1e-4) and math.isclose(upper_gap, 1.0, abs_tol=1e-4)):
-            raise ValueError(f"{side} coaxial bearing gaps: lower={lower_gap:.3f} mm, upper={upper_gap:.3f} mm")
+            raise ValueError(
+                f"{side} coaxial bearing gaps: lower={lower_gap:.3f} mm, upper={upper_gap:.3f} mm"
+            )
         print(f"{side} coaxial frame bearings: lower gap {lower_gap:.2f} mm, upper gap {upper_gap:.2f} mm")
 
         root = cq.Compound.makeCompound([heel.cut(coaxial_mask), brace])
@@ -225,7 +231,10 @@ def check_tower_joints(assembly, *, check_fixed=True):
         volume = sum(piece.Volume() for piece in solid.intersect(peer).Solids())
         if volume > 1e-3:
             raise ValueError(f"Assembly interference: {name} / {other}: {volume:.6f} mm³")
-    print(f"{assembly.name}: {len(arms)} arm parts, {len(booster)} booster parts, {candidates} intersection checks passed")
+    print(
+        f"{assembly.name}: {len(arms)} arm parts, {len(booster)} booster parts, "
+        f"{candidates} intersection checks passed"
+    )
 
 
 @dataclass(frozen=True)
@@ -246,7 +255,10 @@ def measure_seat(foot, rail):
     if f.zlen > 1e-5 or r.zlen > 1e-5 or abs(f.zmin - r.zmax) > 1e-5:
         raise ValueError("Foot underside and rail top are not horizontal and coplanar")
     area = bottom.intersect(top).Area()
-    if not math.isclose(bottom.Area(), expected, abs_tol=1e-4) or not math.isclose(area, expected, abs_tol=1e-4):
+    if not (
+        math.isclose(bottom.Area(), expected, abs_tol=1e-4)
+        and math.isclose(area, expected, abs_tol=1e-4)
+    ):
         raise ValueError(f"Rail supports {area:.3f} of the required {expected:.3f} mm² footprint")
     gaps = (f.xmin - r.xmin, r.xmax - f.xmax, f.ymin - r.ymin, r.ymax - f.ymax)
     if min(gaps) < -1e-5 or sum(s.Volume() for s in foot.intersect(rail).Solids()) > 1e-4:
@@ -290,8 +302,11 @@ def check_seats(assembly):
                     or sum(s.Volume() for s in liner.intersect(shifted_tank).Solids()) > 1e-4):
                 raise ValueError(f"{side} buffer tangency failed at X offset {offset} mm")
             m = measure_seat(foot.translate((offset, 0, 0)), rail)
-            print(f"{side:5} dx={offset:+3d} mm | Z {box.zmax:.1f} mm | contact {m.area:.3f} mm² | "
-                  f"X edges {m.x_min_gap:.1f}/{m.x_max_gap:.1f} mm | Y edges {m.y_min_gap:.1f}/{m.y_max_gap:.1f} mm")
+            print(
+                f"{side:5} dx={offset:+3d} mm | Z {box.zmax:.1f} mm | contact {m.area:.3f} mm² | "
+                f"X edges {m.x_min_gap:.1f}/{m.x_max_gap:.1f} mm | "
+                f"Y edges {m.y_min_gap:.1f}/{m.y_max_gap:.1f} mm"
+            )
 
 
 def export_glb(assembly, path):

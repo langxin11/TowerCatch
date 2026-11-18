@@ -1,6 +1,7 @@
 """Editable catch-arm fabrication parts; dimensions are millimetres.
 
-Hinge origin is (0, 0, 0); the beam points along +X.  The upward bearing rail receives a booster lug from above.
+Hinge origin is (0, 0, 0); the beam points along +X.
+The upward bearing rail receives a booster lug from above.
 """
 
 import math
@@ -201,7 +202,14 @@ def arm_parts(side):
     brace_top_inner = _box(32, 16, 8, (240.0, TRUSS_Y_IN, -74.0)).val()
     brace_clip = _box(420, 80, 129, (352.0, TRUSS_Y_IN, -134.5)).val()  # X=142..562, Z=-199..-70
     brace_solid = (
-        brace_lug.fuse(brace_sock_bot, brace_sock_top, brace_main_rod, brace_sub_rod, brace_top_outer, brace_top_inner)
+        brace_lug.fuse(
+            brace_sock_bot,
+            brace_sock_top,
+            brace_main_rod,
+            brace_sub_rod,
+            brace_top_outer,
+            brace_top_inner,
+        )
         .clean()
         .intersect(brace_clip)
     )
@@ -267,15 +275,18 @@ def arm_parts(side):
         yield part(f"{label}_guide_ramp", _xz_plate(points, 2 * half_width), "#91A9B6")
     # The saddles cradle the inner Ø24 mm upper chord and brace across to the
     # outer Ø24 mm chord at Y=+96 via Ø16 mm outrigger struts.
-    beam_top = 72.0
     for i, x in enumerate((inner_entry + 20, inner_exit - 20), 1):
-        cradle = _box(58, 2 * half_width, top_z - 24 - TRUSS_Z_TOP, (x, 0, (top_z - 24 + TRUSS_Z_TOP) / 2)).val()
+        cradle = _box(
+            58, 2 * half_width, top_z - 24 - TRUSS_Z_TOP, (x, 0, (top_z - 24 + TRUSS_Z_TOP) / 2)
+        ).val()
         outrigger = _rod((x, 12.0, 66.0), (x, TRUSS_Y_OUT, TRUSS_Z_TOP), R_BRACE)
         saddle_solid = cradle.fuse(outrigger).clean().cut(upper_chord_solid).cut(web)
         yield part(f"rail_load_saddle_{i}", cq.Workplane("XY").newObject([saddle_solid]), "#607F91")
         yield part(f"rail_damped_support_{i}", _box(58, 2 * half_width, 12, (x, 0, top_z - 18)), "#242B2E")
         # Outer chord tubular clamp sleeves reinforce the outer chord at each outrigger station.
-        sleeve = _rod((x - 22, TRUSS_Y_OUT, TRUSS_Z_TOP), (x + 22, TRUSS_Y_OUT, TRUSS_Z_TOP), R_MAIN + 2.5).cut(upper_chord_solid)
+        sleeve = _rod(
+            (x - 22, TRUSS_Y_OUT, TRUSS_Z_TOP), (x + 22, TRUSS_Y_OUT, TRUSS_Z_TOP), R_MAIN + 2.5
+        ).cut(upper_chord_solid)
         yield part(f"rail_web_doubler_{i}", cq.Workplane("XY").newObject([sleeve]), "#B97B1D")
     # Profiled brackets fit each ramp underside and cradle the inner Ø24 mm upper chord.
     for i, (x, outer, inner) in enumerate(((outer_entry + 30, outer_entry, inner_entry),

@@ -9,9 +9,13 @@ import math
 import cadquery as cq
 
 try:
-    from .catch_geometry import COLUMN_PITCH, HINGE_OFFSET_Y, HINGE_Z, TOWER_BASE_WIDTH, TOWER_BAY_COUNT, TOWER_CENTRE_X, TOWER_HEIGHT
+    from .catch_geometry import (
+        COLUMN_PITCH, TOWER_BASE_WIDTH, TOWER_BAY_COUNT, TOWER_CENTRE_X, TOWER_HEIGHT,
+    )
 except ImportError:
-    from catch_geometry import COLUMN_PITCH, HINGE_OFFSET_Y, HINGE_Z, TOWER_BASE_WIDTH, TOWER_BAY_COUNT, TOWER_CENTRE_X, TOWER_HEIGHT
+    from catch_geometry import (
+        COLUMN_PITCH, TOWER_BASE_WIDTH, TOWER_BAY_COUNT, TOWER_CENTRE_X, TOWER_HEIGHT,
+    )
 
 CHARCOAL = "#303A43"
 FRAME = "#607F91"
@@ -75,7 +79,11 @@ def _v_bay(half_pitch, height, chord_height):
     # The core seats between them; the plate sits on their outward faces.
     plate = 4
     knee = prism(knee_profile(knee_end)).fuse(prism(knee_profile(knee_end+15), -depth/2, plate)).clean()
-    corner = prism(corner_profile(corner_end)).fuse(prism(corner_profile(corner_end-15), -depth/2, plate)).clean()
+    corner = (
+        prism(corner_profile(corner_end))
+        .fuse(prism(corner_profile(corner_end - 15), -depth / 2, plate))
+        .clean()
+    )
 
     heads = []
     for x,z in ((23,axis_z(23)+2), (48,axis_z(48)),

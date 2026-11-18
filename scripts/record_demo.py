@@ -21,13 +21,13 @@ import xml.etree.ElementTree as ET
 import mujoco
 import numpy as np
 import pandas as pd
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from export_demo_meshes import export_demo_meshes
 
 ROOT = Path(__file__).resolve().parents[1]
-FPS, SPEED = 25, 0.5
-WIDTH, HEIGHT = 1440, 810
+WIDTH, HEIGHT, FPS = 1920, 1080, 30
+SPEED = 0.5
 INK, MUTE, TEAL, PAPER = "#182F3A", "#506771", "#007D78", "#F5F5F0"
 PHASES = {
     "approach": "助推器接近", "closing": "双臂向内闭合", "descent": "捕获脚下降",
@@ -35,12 +35,12 @@ PHASES = {
 }
 
 # Both lights, the sky, and pavement belong only to the presentation scene.
-PRESENTATION_SCENE = """
+PRESENTATION_SCENE = f"""
 <mujoco model="CAD catch replay">
   <compiler angle="radian"/>
   <statistic center="0.42 0 1.85" extent="3.7"/>
   <visual>
-    <global offwidth="1600" offheight="1148"/>
+    <global offwidth="{WIDTH}" offheight="{HEIGHT}"/>
     <quality shadowsize="8192" offsamples="4"/>
     <map shadowclip="1.35" shadowscale="1" znear="0.002" zfar="30" haze="0.2"/>
     <headlight ambient="0.40 0.42 0.46" diffuse="0.36 0.36 0.38" specular="0.16 0.16 0.16"/>
@@ -87,7 +87,7 @@ def concrete_texture():
     return stream.getvalue()
 
 
-def make_scene(meshes, physics_xml):
+def make_scene(meshes, physics_xml, add_visuals=None):
     root = ET.fromstring(PRESENTATION_SCENE)
     assets, world = root.find("asset"), root.find("worldbody")
     bodies = {"tower": world, "carriage": world}
@@ -103,6 +103,8 @@ def make_scene(meshes, physics_xml):
     bodies["rocket"] = ET.SubElement(world, "body", name="rocket")
     ET.SubElement(bodies["rocket"], "freejoint", name="rocket")
     ET.SubElement(bodies["rocket"], "inertial", pos="0 0 0", mass="1", diaginertia="1 1 1")
+    if add_visuals is not None:
+        add_visuals(bodies["rocket"], physics)
     for i, mesh in enumerate(meshes):
         name = f"cad_{i}"
         ET.SubElement(assets, "mesh", name=name, file=mesh["file"], inertia="shell")
@@ -141,8 +143,7 @@ def record(meshes, rows, physics_xml, output, font_path):
                "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-",
                "-an", "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-pix_fmt",
                "yuv420p", "-movflags", "+faststart", str(output)]
-    with (mujoco.Renderer(model, 1148, 1600) as full_renderer,
-          mujoco.Renderer(model, 620, 1048) as close_renderer,
+    with (mujoco.Renderer(model, HEIGHT, WIDTH) as renderer,
           subprocess.Popen(command, stdin=subprocess.PIPE) as encoder):
         for index in indices:
             row = rows.iloc[index]
@@ -157,34 +158,34 @@ def record(meshes, rows, physics_xml, output, font_path):
             def label(x, y, content, size, color=INK):
                 draw.text((x, y), content, fill=color, font=font(size), anchor="lt")
 
-            label(42, 29, "塔架捕获", 40)
-            label(229, 42, "捕获脚与承载轨", 26, MUTE)
-            draw.text((1398, 45), "TowerCatch   /   MuJoCo", font=font(23), fill=MUTE, anchor="rt")
-            label(42, 90, "整机视角", 18, MUTE)
-            label(874, 90, "近景   /   捕获脚与轨面", 18, MUTE)
-            views = [(full_renderer, main, (42, 122)), (close_renderer, detail, (874, 122))]
-            for renderer, cam, pos in views:
+            label(56, 39, "塔架捕获", 53)
+            label(305, 56, "捕获脚与承载轨", 35, MUTE)
+            draw.text((1864, 60), "TowerCatch   /   MuJoCo", font=font(31), fill=MUTE, anchor="rt")
+            label(56, 120, "整机视角", 24, MUTE)
+            label(1165, 120, "近景   /   捕获脚与轨面", 24, MUTE)
+            views = [(main, (56, 163), (1067, 765)), (detail, (1165, 163), (699, 413))]
+            for cam, pos, size in views:
                 renderer.update_scene(data, camera=cam)
                 view = Image.fromarray(renderer.render())
-                canvas.paste(view.resize((view.width // 2, view.height // 2), Image.Resampling.LANCZOS), pos)
-            label(874, 459, PHASES[row.phase], 34, TEAL)
-            draw.text((1398, 475), "世界系 · 向上为正", font=font(18), fill=MUTE, anchor="rt")
+                canvas.paste(ImageOps.fit(view, size, method=Image.Resampling.LANCZOS), pos)
+            label(1165, 612, PHASES[row.phase], 45, TEAL)
+            draw.text((1864, 633), "世界系 · 向上为正", font=font(24), fill=MUTE, anchor="rt")
             readouts = [("左轨 F", row.support_l_N), ("右轨 F", row.support_r_N),
                         ("吊绳张力", row.hoist_T)]
             for i, (title, number) in enumerate(readouts):
-                y = 528 + i * 57
-                draw.line((874, y - 13, 1398, y - 13), fill="#CFD7D4")
-                label(874, y, title, 24, MUTE)
+                y = 704 + i * 76
+                draw.line((1165, y - 17, 1864, y - 17), fill="#CFD7D4")
+                label(1165, y, title, 32, MUTE)
                 if i < 2:
-                    label(874 + font(24).getlength(title), y + 15, "z", 17, MUTE)
-                draw.text((1398, y), f"{number:.1f} N", font=font(25), fill=INK, anchor="rt")
-            label(42, 727, f"{row.t:0.2f} s", 28)
-            label(190, 731, "仿真时间", 19, MUTE)
-            draw.rounded_rectangle((337, 741, 1204, 749), radius=4, fill="#D4DBD6")
-            now = 337 + round(867 * (row.t - times[0]) / (times[-1] - times[0]))
-            if now > 337:
-                draw.rounded_rectangle((337, 741, now, 749), radius=4, fill=TEAL)
-            draw.text((1398, 731), "0.5× 慢放", font=font(20), fill=MUTE, anchor="rt")
+                    label(1165 + font(32).getlength(title), y + 20, "z", 23, MUTE)
+                draw.text((1864, y), f"{number:.1f} N", font=font(33), fill=INK, anchor="rt")
+            label(56, 969, f"{row.t:0.2f} s", 37)
+            label(253, 975, "仿真时间", 25, MUTE)
+            draw.rounded_rectangle((449, 988, 1605, 999), radius=5, fill="#D4DBD6")
+            now = 449 + round(1156 * (row.t - times[0]) / (times[-1] - times[0]))
+            if now > 449:
+                draw.rounded_rectangle((449, 988, now, 999), radius=5, fill=TEAL)
+            draw.text((1864, 975), "0.5× 慢放", font=font(27), fill=MUTE, anchor="rt")
             encoder.stdin.write(canvas.tobytes())
         encoder.stdin.close()
         if encoder.wait():
@@ -205,7 +206,7 @@ def main():
     meshes = export_demo_meshes(args.glb, ROOT / "outputs/cad_demo/meshes")
     record(meshes, rows, args.trajectory.with_name("catch.xml"), args.output, font_path)
     preview = args.trajectory.with_name("preview.png")
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-sseof", "-0.04", "-i", str(args.output),
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-sseof", str(-1 / FPS), "-i", str(args.output),
                     "-frames:v", "1", str(preview)], check=True)
     print(f"{args.output}\n{preview}")
 

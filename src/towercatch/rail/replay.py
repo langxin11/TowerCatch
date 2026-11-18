@@ -49,7 +49,7 @@ PRESENTATION_SCENE = f"""
     <global offwidth="{WIDTH}" offheight="{HEIGHT}"/>
     <quality shadowsize="8192" offsamples="4"/>
     <map shadowclip="1.35" shadowscale="1" znear="0.002" zfar="30" haze="0.2"/>
-    <headlight ambient="0.40 0.42 0.46" diffuse="0.36 0.36 0.38" specular="0.16 0.16 0.16"/>
+    <headlight active="1" ambient="0.40 0.42 0.46" diffuse="0.36 0.36 0.38" specular="0.16 0.16 0.16"/>
     <rgba haze="0.79 0.87 0.90 1"/>
   </visual>
   <asset>

@@ -8,7 +8,7 @@ version = "0.3.0"
 description = "Tower-based rocket capture simulation and compliant control"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = ["mujoco>=3.3", "numpy", "scipy", "matplotlib", "pandas", "pyyaml"]
+dependencies = ["mujoco>=4.0.1", "numpy", "scipy", "matplotlib", "pandas", "pyyaml"]
 
 [project.scripts]
 towercatch = "towercatch.cli:main"

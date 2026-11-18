@@ -1,9 +1,55 @@
+import importlib.util
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from towercatch.cli import main
+
+
+VIEW_MODEL_PATH = Path(__file__).resolve().parents[1] / "scripts" / "view_model.py"
+
+
+def test_view_model_builds_studio_and_classic_commands():
+    spec = importlib.util.spec_from_file_location("view_model", VIEW_MODEL_PATH)
+    assert spec is not None and spec.loader is not None
+    view_model = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(view_model)
+
+    xml_path = Path("demo.xml")
+    studio = view_model.build_viewer_command(xml_path, backend="studio", gfx="web", port=8080)
+    assert studio[-5:] == ["demo.xml", "--gfx", "web", "--port", "8080"]
+    launcher = studio[:-5]
+    assert launcher == ["uv", "run", "mujoco-studio"] or (
+        len(launcher) == 1 and Path(launcher[0]).stem == "mujoco-studio"
+    )
+    assert view_model.build_viewer_command(xml_path, backend="classic") == [
+        sys.executable, "-m", "mujoco.viewer", "--mjcf", "demo.xml"
+    ]
+
+
+def test_view_model_help():
+    result = subprocess.run(
+        [sys.executable, str(VIEW_MODEL_PATH), "--help"], capture_output=True, text=True, check=True
+    )
+    assert "--backend" in result.stdout
+    assert "--gfx" in result.stdout
+    assert "--port" in result.stdout
+
+
+def test_offscreen_scenes_keep_headlights_active():
+    mujoco = pytest.importorskip("mujoco")
+
+    from towercatch.flight.render import _FREE_FLIGHT_SCENE_XML
+    from towercatch.rail.replay import PRESENTATION_SCENE, concrete_texture
+
+    assets = {"concrete.png": concrete_texture()}
+    for scene in (PRESENTATION_SCENE, _FREE_FLIGHT_SCENE_XML):
+        model = mujoco.MjModel.from_xml_string(scene, assets=assets)
+        assert int(model.vis.headlight.active) == 1
 
 
 def test_preflight_command_returns_zero_on_baseline(capsys):

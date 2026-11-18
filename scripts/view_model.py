@@ -3,15 +3,46 @@
 运行方式：
     uv run python scripts/view_model.py
     uv run python scripts/view_model.py --mjcf simulation/mjcf/towercatch_minimal.xml
-    uv run python scripts/view_model.py --keyframe parallel
+    uv run python scripts/view_model.py --gfx web --port 8080
+    uv run python scripts/view_model.py --backend classic --keyframe parallel
 """
 
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+
+def build_viewer_command(
+    xml_path: Path,
+    backend: str = "studio",
+    gfx: str | None = None,
+    port: int | None = None,
+) -> list[str]:
+    if backend == "classic":
+        return [sys.executable, "-m", "mujoco.viewer", "--mjcf", str(xml_path)]
+    if backend != "studio":
+        raise ValueError(f"Unsupported viewer backend: {backend}")
+
+    python_path = Path(sys.executable)
+    for name in ("mujoco-studio.exe", "mujoco-studio"):
+        candidate = python_path.with_name(name)
+        if candidate.is_file():
+            studio_path = str(candidate)
+            break
+    else:
+        studio_path = shutil.which("mujoco-studio")
+
+    command = [studio_path] if studio_path else ["uv", "run", "mujoco-studio"]
+    command.append(str(xml_path))
+    if gfx is not None:
+        command.extend(["--gfx", gfx])
+    if port is not None:
+        command.extend(["--port", str(port)])
+    return command
 
 
 def main() -> int:
@@ -29,6 +60,19 @@ def main() -> int:
         choices=["open", "parallel"],
         help="初始关键帧: open (张开姿态) 或 parallel (平行对齐姿态)",
     )
+    parser.add_argument(
+        "--backend",
+        choices=["studio", "classic"],
+        default="studio",
+        help="交互式查看器，默认使用 MuJoCo 4.0 Studio，可切换为经典 Viewer",
+    )
+    parser.add_argument(
+        "--gfx",
+        choices=["opengl", "vulkan", "web"],
+        default=None,
+        help="可选的 Studio 图形后端，web 用于浏览器串流",
+    )
+    parser.add_argument("--port", type=int, default=None, help="Studio Web Viewer 的可选端口")
     args = parser.parse_args()
 
     xml_path = Path(args.mjcf).resolve()
@@ -36,19 +80,14 @@ def main() -> int:
         print(f"错误: 找不到 MJCF 文件: {xml_path}", file=sys.stderr)
         return 1
 
-    print("=" * 60)
-    print("TowerCatch 交互式可视化 Viewer")
-    print(f"模型文件: {xml_path}")
-    print(f"关键帧:   {args.keyframe}")
-    print("快捷键提示:")
-    print("  [Space]  暂停/继续物理仿真")
-    print("  [Back]   重置回初始状态")
-    print("  [Ctrl+A] 自动对焦")
-    print("  鼠标左键拖拽: 旋转视角; 鼠标右键拖拽: 平移视角; 滚轮: 缩放")
-    print("=" * 60)
+    viewer = "MuJoCo Studio" if args.backend == "studio" else "MuJoCo 经典 Viewer"
+    print(f"TowerCatch | {viewer}")
+    print(f"模型文件  {xml_path}")
+    print(f"关键帧    {args.keyframe}", flush=True)
 
-    cmd = ["uv", "run", "python", "-m", "mujoco.viewer", "--mjcf", str(xml_path)]
-    return subprocess.run(cmd).returncode
+    return subprocess.run(
+        build_viewer_command(xml_path, backend=args.backend, gfx=args.gfx, port=args.port)
+    ).returncode
 
 
 if __name__ == "__main__":

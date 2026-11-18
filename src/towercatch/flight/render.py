@@ -74,7 +74,7 @@ _FREE_FLIGHT_SCENE_XML = f"""
     <global offwidth="{WIDTH}" offheight="{HEIGHT}"/>
     <quality shadowsize="4096" offsamples="4"/>
     <map shadowclip="2.2" shadowscale="1" znear="0.02" zfar="40" haze="0.18"/>
-    <headlight ambient="0.42 0.44 0.48" diffuse="0.36 0.36 0.38" specular="0.16 0.16 0.16"/>
+    <headlight active="1" ambient="0.42 0.44 0.48" diffuse="0.36 0.36 0.38" specular="0.16 0.16 0.16"/>
     <rgba haze="0.79 0.87 0.90 1"/>
   </visual>
   <asset>

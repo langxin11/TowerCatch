@@ -1,4 +1,4 @@
-.PHONY: sync preflight test lint run run-toy clean
+.PHONY: sync preflight test lint verify run run-toy clean
 
 sync:
 	uv sync
@@ -10,7 +10,10 @@ test:
 	uv run pytest -q
 
 lint:
-	uv run ruff check src tests
+	uv run ruff check src tests scripts cad
+
+verify:
+	uv run python scripts/verify_all.py
 
 run:
 	uv run towercatch run
@@ -19,4 +22,4 @@ run-toy:
 	uv run towercatch run --plant toy
 
 clean:
-	rm -rf .pytest_cache .ruff_cache
+	uv run python -c "import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('.pytest_cache', '.ruff_cache')]"

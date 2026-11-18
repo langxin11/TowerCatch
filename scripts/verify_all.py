@@ -1,10 +1,10 @@
 """TowerCatch 一键完整验证流水线。
 
 按顺序执行：
-1. Preflight 静态几何与参数物理自洽性检查
-2. Pytest 全套单元测试与 MuJoCo 冒烟测试
-3. Ruff 代码风格与静态检查
-4. Baseline 闭环仿真运行验证与结果摘要
+1. Ruff 全仓静态检查（src, tests, scripts, cad）
+2. Preflight 壳体夹持物理与几何自洽检查
+3. Pytest 全套回归测试（壳体夹持 + CAD 支脚落轨 + 四旋翼接载）
+4. CLI 基准闭环冒烟验证（使用临时目录，不在 outputs/ 下留存临时产物）
 
 运行方式：
     uv run python scripts/verify_all.py
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -25,29 +26,32 @@ def run_step(name: str, cmd: list[str]) -> bool:
     if ret.returncode == 0:
         print(f">> [PASS] {name} 成功 (耗时 {dt:.2f} s)")
         return True
-    else:
-        print(f">> [FAIL] {name} 失败 (返回码 {ret.returncode}, 耗时 {dt:.2f} s)")
-        return False
+    print(f">> [FAIL] {name} 失败 (返回码 {ret.returncode}, 耗时 {dt:.2f} s)")
+    return False
 
 
 def main() -> int:
     t_start = time.perf_counter()
-    steps = [
-        ("Preflight 物理与几何自洽性检查", ["uv", "run", "towercatch", "preflight"]),
-        ("Pytest 单元与冒烟测试集", ["uv", "run", "pytest"]),
-        ("Ruff 代码规范静态检查", ["uv", "run", "ruff", "check", "src", "tests"]),
-        ("MuJoCo 闭环基准场景运行", ["uv", "run", "towercatch", "run"]),
-    ]
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        steps = [
+            ("Ruff 全仓静态检查", [sys.executable, "-m", "ruff", "check", "src", "tests", "scripts", "cad"]),
+            ("Preflight 壳体夹持物理自洽检查", [sys.executable, "-m", "towercatch", "preflight"]),
+            ("Pytest 全套回归测试", [sys.executable, "-m", "pytest", "-q"]),
+            (
+                "CLI 基准闭环冒烟（临时目录）",
+                [sys.executable, "-m", "towercatch", "run", "--out", tmp_dir, "--no-plot"],
+            ),
+        ]
 
-    results = []
-    for name, cmd in steps:
-        ok = run_step(name, cmd)
-        results.append((name, ok))
-        if not ok:
-            print("\n" + "!" * 60)
-            print(f"验证流水线在步骤 [{name}] 中断！请检查上方错误输出。")
-            print("!" * 60)
-            return 1
+        results = []
+        for name, cmd in steps:
+            ok = run_step(name, cmd)
+            results.append((name, ok))
+            if not ok:
+                print("\n" + "!" * 60)
+                print(f"验证流水线在步骤 [{name}] 中断！请检查上方错误输出。")
+                print("!" * 60)
+                return 1
 
     total_time = time.perf_counter() - t_start
     print("\n" + "=" * 60)

@@ -50,10 +50,9 @@ def test_cad_feet_support_booster_after_hoist_transfer(tmp_path):
                                        trajectory[f"rail_{short}_force_{axis}_N"], atol=1e-7)
 
 
-def test_ramp_normal_has_along_rail_component_without_friction(monkeypatch):
+def test_ramp_normal_has_along_rail_component_without_friction():
     mj = pytest.importorskip("mujoco")
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
-    from simulate_cad_catch import contact_loads
+    from towercatch.rail.hoist_catch import contact_loads
 
     # A 15° frictionless ramp and a left arm yawed 30° about world Z.
     # A vertical load on the foot has a contact reaction along the ramp normal.
@@ -74,3 +73,28 @@ def test_ramp_normal_has_along_rail_component_without_friction(monkeypatch):
     np.testing.assert_allclose(force[0] / vertical[0],
                                [ratio * np.cos(np.pi / 6), 1, ratio * np.sin(np.pi / 6)])
     np.testing.assert_allclose(friction[0], 0, atol=1e-12)
+
+
+def test_rail_geometry_matches_cad_source(monkeypatch):
+    cad_dir = Path(__file__).resolve().parents[1] / "cad"
+    monkeypatch.syspath_prepend(str(cad_dir))
+    import catch_geometry as cad_src
+    from towercatch.rail import geometry as rail_geom
+
+    for attr in (
+        "SHELL_RADIUS",
+        "RAIL_TOP_Z",
+        "RAIL_HALF_WIDTH",
+        "HINGE_X",
+        "HINGE_OFFSET_Y",
+        "BOOSTER_X",
+        "OPEN_ANGLE_RAD",
+        "TOWER_HEIGHT",
+        "HINGE_Z",
+        "CATCH_FOOT_RADIUS",
+        "CATCH_FOOT_BOTTOM_Z",
+        "RAIL_CENTER_X",
+        "RAIL_FLAT_LENGTH",
+        "SEATED_BOOSTER_Z",
+    ):
+        assert getattr(rail_geom, attr) == getattr(cad_src, attr)

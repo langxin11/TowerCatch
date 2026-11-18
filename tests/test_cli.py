@@ -1,5 +1,8 @@
 import json
 
+import pandas as pd
+import pytest
+
 from towercatch.cli import main
 
 
@@ -35,3 +38,29 @@ def test_replot_from_run_dir(tmp_path):
     run_dir = next(tmp_path.iterdir())
     assert not (run_dir / "plot.png").exists()
     assert main(["plot", str(run_dir)]) == 0 and (run_dir / "plot.png").exists()
+
+
+@pytest.mark.parametrize("subcmd", ["cad-sim", "drone-sim", "cad-plot", "record-cad", "record-drone"])
+def test_rail_subcommands_help(subcmd, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main([subcmd, "--help"])
+    assert exc.value.code == 0
+    assert subcmd in capsys.readouterr().out
+
+
+def test_cad_plot_cli(tmp_path):
+    csv_path = tmp_path / "trajectory.csv"
+    out_png = tmp_path / "forces.png"
+    pd.DataFrame(
+        {
+            "t": [0.0, 0.05, 0.10, 0.15, 0.20],
+            "support_l_N": [0.0, 60.0, 58.0, 58.8, 58.8],
+            "support_r_N": [0.0, 60.0, 58.0, 58.9, 58.9],
+            "filtered_support_l_N": [0.0, 45.0, 57.0, 58.8, 58.8],
+            "filtered_support_r_N": [0.0, 45.0, 57.0, 58.9, 58.9],
+            "hoist_T": [117.72, 90.0, 40.0, 0.0, 0.0],
+            "phase": ["approach", "seating", "transfer", "hold", "hold"],
+        }
+    ).to_csv(csv_path, index=False)
+    rc = main(["cad-plot", "--csv", str(csv_path), "--output", str(out_png)])
+    assert rc == 0 and out_png.exists()

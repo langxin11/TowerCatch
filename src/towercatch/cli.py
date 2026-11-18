@@ -1,10 +1,16 @@
-"""命令行入口：  uv run towercatch <preflight|run|sweep|plot> ...
+"""命令行入口：  uv run towercatch <preflight|run|sweep|plot|cad-sim|drone-sim|...>
 
-preflight  仿真前检查（不需要 MuJoCo）
-run        运行一次仿真并写出产物
-sweep      对单个参数逐值扫描并汇总指标
-plot       从已有运行目录重画图
-所有子命令支持 --config 与重复的 --set key=value（点号路径，如 controller.type=position）。
+preflight     早期壳体夹持仿真前检查（不需要 MuJoCo）
+run           运行一次早期壳体夹持仿真并写出产物
+sweep         对早期夹持模型单个参数逐值扫描并汇总指标
+plot          从已有壳体夹持运行目录重画图
+cad-sim       运行 CAD 吊绳支脚落轨接载仿真
+drone-sim     运行四旋翼携一级火箭落轨接载仿真
+cad-plot      绘制 CAD 支脚落轨受力对照图
+record-cad    录制 CAD 吊绳接载双视角演示视频
+record-drone  录制四旋翼携箭接载双视角演示视频
+
+早期壳体夹持命令支持 --config 与重复的 --set key=value。
 """
 
 from __future__ import annotations
@@ -17,22 +23,49 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from .config import ConfigError, load_config, parse_override
+from .config import ConfigError, load_config, parse_override, project_root
 from .preflight import format_report, has_failures, run_preflight
 
 
 def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--config", default=None, help="配置文件，默认 configs/baseline.yaml")
-    p.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
-                   help="覆盖配置项，可重复，例如 --set controller.type=position")
+    p.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="覆盖配置项，可重复，例如 --set controller.type=position",
+    )
 
 
 def _add_run_opts(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--plant", choices=["mujoco", "toy"], default="mujoco",
-                   help="toy 只用于检查流水线，不是物理仿真")
+    p.add_argument(
+        "--plant",
+        choices=["mujoco", "toy"],
+        default="mujoco",
+        help="toy 只用于检查流水线，不是物理仿真",
+    )
     p.add_argument("--out", default=None, help="输出根目录，默认 outputs/")
     p.add_argument("--no-plot", action="store_true")
     p.add_argument("--skip-preflight", action="store_true", help="跳过运行前的 preflight")
+
+
+def _add_rail_sim_opts(p: argparse.ArgumentParser, default_out: Path) -> None:
+    p.add_argument("--out", type=Path, default=default_out, help=f"输出目录，默认 {default_out}")
+    p.add_argument("--dt", type=float, choices=(0.0005, 0.001, 0.002), default=0.001)
+
+
+def _add_record_opts(
+    p: argparse.ArgumentParser,
+    default_traj: Path,
+    default_glb: Path,
+    default_output: Path,
+) -> None:
+    p.add_argument("--trajectory", type=Path, default=default_traj)
+    p.add_argument("--glb", type=Path, default=default_glb)
+    p.add_argument("--output", type=Path, default=default_output)
+    p.add_argument("--font", default=None, help="可选中文字体路径")
 
 
 def _preflight_gate(cfg, skip: bool) -> bool:
@@ -42,8 +75,10 @@ def _preflight_gate(cfg, skip: bool) -> bool:
     bad = [c for c in checks if c.status in ("FAIL", "WARN")]
     if has_failures(checks):
         print(format_report(checks), file=sys.stderr)
-        print("\npreflight 有 FAIL，已中止。修复后重试，或用 --skip-preflight 强制运行。",
-              file=sys.stderr)
+        print(
+            "\npreflight 有 FAIL，已中止。修复后重试，或用 --skip-preflight 强制运行。",
+            file=sys.stderr,
+        )
         return False
     for c in bad:
         print(f"[{c.status}] {c.name}: {c.detail}", file=sys.stderr)
@@ -59,10 +94,22 @@ def _cmd_preflight(args) -> int:
 
 def _print_summary(res) -> None:
     s = res.summary
-    keys = ["first_contact_left_s", "first_contact_right_s", "contact_time_diff_s",
-            "peak_touch_left_N", "peak_touch_right_N", "peak_force_rise_rate_Nps",
-            "force_diff_rms_N", "slip_max_m", "slip_final_m", "friction_utilization_max",
-            "motor_peak_torque_Nm", "ground_contact", "force_trip", "held_at_end"]
+    keys = [
+        "first_contact_left_s",
+        "first_contact_right_s",
+        "contact_time_diff_s",
+        "peak_touch_left_N",
+        "peak_touch_right_N",
+        "peak_force_rise_rate_Nps",
+        "force_diff_rms_N",
+        "slip_max_m",
+        "slip_final_m",
+        "friction_utilization_max",
+        "motor_peak_torque_Nm",
+        "ground_contact",
+        "force_trip",
+        "held_at_end",
+    ]
     print(f"输出目录: {res.out_dir}")
     for k in keys:
         v = s.get(k)
@@ -75,8 +122,7 @@ def _cmd_run(args) -> int:
     cfg = load_config(args.config, args.overrides)
     if not _preflight_gate(cfg, args.skip_preflight):
         return 2
-    res = run(cfg, args.plant, out_root=args.out, make_plot=not args.no_plot,
-              overrides=args.overrides)
+    res = run(cfg, args.plant, out_root=args.out, make_plot=not args.no_plot, overrides=args.overrides)
     _print_summary(res)
     return 0
 
@@ -89,8 +135,9 @@ def _cmd_sweep(args) -> int:
         return 2
     values = [yaml.safe_load(v) for v in args.values]
     parse_override(f"{args.param}=0")  # 仅校验键名格式
-    sweep_dir, table = sweep(args.config, args.overrides, args.param, values, args.plant,
-                             args.out, make_plot=not args.no_plot)
+    sweep_dir, table = sweep(
+        args.config, args.overrides, args.param, values, args.plant, args.out, make_plot=not args.no_plot
+    )
     with pd.option_context("display.width", 200, "display.max_columns", 20):
         print(table.to_string(index=False))
     print(f"\n汇总: {sweep_dir / 'sweep_summary.csv'}")
@@ -108,16 +155,56 @@ def _cmd_plot(args) -> int:
     return 0
 
 
+def _cmd_cad_sim(args) -> int:
+    from .rail.hoist_catch import run_hoist_catch
+
+    return 0 if run_hoist_catch(args.out, args.dt) else 1
+
+
+def _cmd_drone_sim(args) -> int:
+    from .rail.drone_catch import run_drone_catch
+
+    return 0 if run_drone_catch(args.out, args.dt) else 1
+
+
+def _cmd_cad_plot(args) -> int:
+    from .rail.forces_plot import plot_cad_forces
+
+    plot_cad_forces(args.csv, args.output, export_pdf=args.pdf)
+    print(f"已写出 {args.output}")
+    return 0
+
+
+def _cmd_record_cad(args) -> int:
+    from .rail.replay import record_hoist_demo
+
+    output, preview = record_hoist_demo(args.trajectory, args.glb, args.output, args.font)
+    print(f"{output}\n{preview}")
+    return 0
+
+
+def _cmd_record_drone(args) -> int:
+    from .rail.replay import record_drone_demo
+
+    output, preview = record_drone_demo(args.trajectory, args.glb, args.output, args.font)
+    print(f"{output}\n{preview}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="towercatch", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    root = project_root()
+    parser = argparse.ArgumentParser(
+        prog="towercatch",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("preflight", help="仿真前检查（几何、摩擦承载、参数一致性）")
     _add_common(p)
     p.set_defaults(func=_cmd_preflight)
 
-    p = sub.add_parser("run", help="运行一次仿真")
+    p = sub.add_parser("run", help="运行一次早期壳体夹持仿真")
     _add_common(p)
     _add_run_opts(p)
     p.set_defaults(func=_cmd_run)
@@ -132,6 +219,39 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("plot", help="从运行目录重画图")
     p.add_argument("run_dir")
     p.set_defaults(func=_cmd_plot)
+
+    p = sub.add_parser("cad-sim", help="运行 CAD 吊绳支脚落轨接载仿真")
+    _add_rail_sim_opts(p, root / "outputs" / "cad_demo")
+    p.set_defaults(func=_cmd_cad_sim)
+
+    p = sub.add_parser("drone-sim", help="运行四旋翼携一级火箭落轨接载仿真")
+    _add_rail_sim_opts(p, root / "outputs" / "drone_demo")
+    p.set_defaults(func=_cmd_drone_sim)
+
+    p = sub.add_parser("cad-plot", help="绘制 CAD 支脚落轨受力对照图")
+    p.add_argument("--csv", type=Path, default=root / "outputs" / "cad_demo" / "trajectory.csv")
+    p.add_argument("--output", type=Path, default=root / "outputs" / "cad_demo" / "contact_forces.png")
+    p.add_argument("--pdf", action="store_true", help="同时导出矢量 PDF")
+    p.set_defaults(func=_cmd_cad_plot)
+
+    default_glb = root / "cad" / "exports" / "TowerCatch_parallel.glb"
+    p = sub.add_parser("record-cad", help="录制 CAD 吊绳接载双视角演示视频")
+    _add_record_opts(
+        p,
+        root / "outputs" / "cad_demo" / "trajectory.csv",
+        default_glb,
+        root / "assets" / "demo" / "towercatch.mp4",
+    )
+    p.set_defaults(func=_cmd_record_cad)
+
+    p = sub.add_parser("record-drone", help="录制四旋翼携箭接载双视角演示视频")
+    _add_record_opts(
+        p,
+        root / "outputs" / "drone_demo" / "trajectory.csv",
+        default_glb,
+        root / "assets" / "demo" / "drone_catch.mp4",
+    )
+    p.set_defaults(func=_cmd_record_drone)
 
     args = parser.parse_args(argv)
     try:

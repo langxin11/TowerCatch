@@ -12,6 +12,29 @@ import pandas as pd
 
 from ..config import load_config
 from ..filters import OneEuroFilter
+from ..flight import (
+    DISK_RADIUS,
+    DRONE_MASS,
+    DRONE_Z,
+    HUBS,
+    KP_POS,
+    KR_ATT,
+    KV_POS,
+    KW_ATT,
+    MAX_ROTOR_N,
+    MIXER_INV,
+    ROTOR_DRAG_COEFF,
+    YAW_LEVERS,
+    apply_rotor_drag,
+    attach_quadrotor,
+    composite_inertia,
+    flatness_feedforward,
+    flight_control,
+    min_snap,
+    quintic,
+    unit_with_derivs,
+    vee,
+)
 from . import geometry as cad
 from .geometry import MM, SIDES
 from .hoist_catch import (
@@ -20,26 +43,56 @@ from .hoist_catch import (
     DT,
     compute_seating_metrics,
     contact_loads,
-    elem,
     make_model,
     smooth,
     vec,
 )
 
-DRONE_MASS = 4.0
-DRONE_Z = 1.12
-HUBS = 0.52 * np.array([[1, 1], [-1, 1], [-1, -1], [1, -1]])
-DISK_RADIUS = 0.27
-YAW_LEVERS = np.array([0.018, -0.018, 0.018, -0.018])
-MAX_ROTOR_N = 65.0
-# Rows map rotor thrust to collective force, roll, pitch and yaw moment.
-MIXER_INV = np.linalg.inv(np.vstack((np.ones(4), HUBS[:, 1], -HUBS[:, 0], YAW_LEVERS)))
+__all__ = [
+    "APPROACH_DURATION",
+    "CONTACT_COLS",
+    "DESCENT_DURATION",
+    "DISK_RADIUS",
+    "DRONE_MASS",
+    "DRONE_Z",
+    "DT",
+    "DURATION",
+    "HOLD_WINDOW",
+    "HOVER_DWELL",
+    "HUBS",
+    "KP_POS",
+    "KR_ATT",
+    "KV_POS",
+    "KW_ATT",
+    "MAX_ROTOR_N",
+    "MIXER_INV",
+    "POSE_COLS",
+    "ROTOR_DRAG_COEFF",
+    "SEAT",
+    "START",
+    "STATION",
+    "TRANSFER_DURATION",
+    "YAW_LEVERS",
+    "apply_rotor_drag",
+    "composite_inertia",
+    "flatness_feedforward",
+    "flight_control",
+    "make_drone_model",
+    "min_snap",
+    "quintic",
+    "reference",
+    "run",
+    "run_drone_catch",
+    "unit_with_derivs",
+    "vee",
+]
+
 SEAT = np.array([cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM])
 START = SEAT + [1.65, 0.22, 2.4]
 STATION = SEAT + [0, 0, 0.42]
-APPROACH_DURATION = 6.4
+APPROACH_DURATION = 5.6
 HOVER_DWELL = 0.65
-DESCENT_DURATION = 7.0
+DESCENT_DURATION = 8.2
 DURATION = 19.0
 TRANSFER_DURATION = 1.0
 HOLD_WINDOW = 17.5
@@ -57,89 +110,21 @@ def make_drone_model(dt: float = DT) -> str:
     root.set("model", "Quadrotor CAD catch")
     booster = root.find(".//body[@name='booster']")
     booster.set("pos", vec(START))
-    drone = elem(booster, "body", name="drone", pos=vec((0, 0, DRONE_Z)))
-    elem(drone, "inertial", pos="0 0 0", mass=str(DRONE_MASS), diaginertia=".42 .42 .78")
-    elem(drone, "geom", name="drone_hub", type="box", size=".18 .15 .06", rgba=".14 .2 .26 1")
-    elem(drone, "geom", name="mount", type="cylinder", pos="0 0 -.08", size=".07 .08")
-    for i, ((x, y), drag) in enumerate(zip(HUBS, YAW_LEVERS), 1):
-        hub = (x, y, 0.03)
-        name = f"rotor_{i}"
-        elem(
-            drone,
-            "geom",
-            name=f"boom_{i}",
-            type="capsule",
-            fromto="0 0 0 " + vec(hub),
-            size=".027",
-            rgba=".2 .3 .4 1",
-        )
-        elem(
-            drone,
-            "geom",
-            name=f"disk_{i}",
-            type="cylinder",
-            pos=vec(hub),
-            size=vec((DISK_RADIUS, 0.004)),
-            rgba=".25 .55 .65 .45",
-            contype="0",
-            conaffinity="0",
-        )
-        elem(drone, "site", name=name, pos=vec(hub), size=".01")
-        elem(
-            root.find("actuator"),
-            "motor",
-            name=f"motor_{name}",
-            site=name,
-            gear=vec((0, 0, 1, 0, 0, drag)),
-            ctrlrange=vec((0, MAX_ROTOR_N)),
-        )
+    attach_quadrotor(booster, root.find("actuator"))
     ET.indent(root)
     return ET.tostring(root, encoding="unicode")
-
-
-def quintic(t: float, duration: float) -> np.ndarray:
-    s = np.clip(t / duration, 0.0, 1.0)
-    return np.array(
-        [
-            s**3 * (10 - 15 * s + 6 * s * s),
-            30 * s * s * (1 - s) ** 2 / duration,
-            60 * s * (1 - s) * (1 - 2 * s) / duration**2,
-        ]
-    )
 
 
 def reference(t: float, descent_at: float | None):
     if descent_at is None:
         origin, delta = START, STATION - START
-        profile = quintic(t, APPROACH_DURATION)
+        profile = min_snap(t, APPROACH_DURATION)
     else:
         # Keep lateral position fixed while approaching a small contact preload.
         origin, delta = STATION, SEAT - STATION - [0, 0, 0.035]
-        profile = quintic(t - descent_at, DESCENT_DURATION)
-    position, velocity, acceleration = profile[:, None] * delta
-    return origin + position, velocity, acceleration
-
-
-def flight_control(data, booster: int, mass: float, target, velocity, acceleration):
-    rot = data.xmat[booster].reshape(3, 3)
-    offset = np.array([0.0, 0.0, DRONE_Z * DRONE_MASS / mass])
-    pos = data.xpos[booster] + rot @ offset - offset
-    com_velocity = data.qvel[2:5] + rot @ np.cross(data.qvel[5:8], offset)
-    desired_acc = (
-        acceleration
-        + [0, 0, 9.81]
-        + [4.0, 4.0, 14.0] * (target - pos)
-        + [3.8, 3.8, 6.0] * (velocity - com_velocity)
-    )
-    desired_up = desired_acc / np.linalg.norm(desired_acc)
-    desired_y = np.cross(desired_up, [1, 0, 0])
-    desired_y /= np.linalg.norm(desired_y)
-    desired_rot = np.column_stack((np.cross(desired_y, desired_up), desired_y, desired_up))
-    skew = rot.T @ desired_rot - desired_rot.T @ rot
-    attitude_err = 0.5 * np.array([skew[2, 1], skew[0, 2], skew[1, 0]])
-    moment = [500.0, 500.0, 12.0] * attitude_err - [100.0, 100.0, 4.0] * data.qvel[5:8]
-    collective = mass * np.dot(desired_acc, rot[:, 2])
-    return np.clip(MIXER_INV @ np.r_[collective, moment], 0.0, MAX_ROTOR_N)
+        profile = min_snap(t - descent_at, DESCENT_DURATION)
+    position, velocity, acceleration, jerk, snap = profile[:, None] * delta
+    return origin + position, velocity, acceleration, jerk, snap
 
 
 def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
@@ -151,7 +136,9 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
     data = mujoco.MjData(model)
     booster = model.body("booster").id
     drone = model.body("drone").id
-    mass = model.body_subtreemass[booster]
+    mass = float(model.body_subtreemass[booster])
+    inertia = composite_inertia(model, booster, drone)
+    offset = np.array([0.0, 0.0, DRONE_Z * DRONE_MASS / mass])
     weight = mass * 9.81
     feet = [model.geom(f"foot_{s}").id for s, _ in SIDES]
     sites = [model.site(f"rail_frame_{s}").id for s, _ in SIDES]
@@ -162,10 +149,16 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
     close_at = hover_since = descent_at = ready_since = transfer_at = release_thrust = None
     data.qpos[:2] = cad.OPEN_ANGLE_RAD
     rows = []
+    com_positions = []
     steps = round(DURATION / dt)
     for step in range(steps + 1):
         t = step * dt
+        data.qfrc_applied[:] = 0.0
         mujoco.mj_forward(model, data)
+        rot = data.xmat[booster].reshape(3, 3)
+        com_pos = data.xpos[booster] + rot @ offset - offset
+        com_vel = data.qvel[2:5] + rot @ np.cross(data.qvel[5:8], offset)
+        apply_rotor_drag(model, data, booster, mass, com_vel)
         if close_at is None and t >= APPROACH_DURATION:
             # Require a measured stable hover above the seats before moving the arms.
             at_station = (
@@ -184,9 +177,20 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
         progress = 0.0 if close_at is None else (t - close_at) / CLOSE_DURATION
         angle = cad.OPEN_ANGLE_RAD + (CLOSED - cad.OPEN_ANGLE_RAD) * smooth(progress)
         data.ctrl[:2] = np.clip(1650 * (angle - data.qpos[:2]) - 110 * data.qvel[:2], -120, 120)
-        target, velocity, acceleration = reference(t, descent_at)
+        target, velocity, acceleration, jerk, snap = reference(t, descent_at)
         if transfer_at is None:
-            data.ctrl[2:] = flight_control(data, booster, mass, target, velocity, acceleration)
+            data.ctrl[2:] = flight_control(
+                data,
+                booster,
+                mass,
+                inertia,
+                target,
+                velocity,
+                acceleration,
+                jerk,
+                snap,
+                model=model,
+            )
         else:
             data.ctrl[2:] = release_thrust * (1 - smooth((t - transfer_at) / TRANSFER_DURATION))
         mujoco.mj_forward(model, data)
@@ -212,6 +216,7 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
             phase = "closing"
         else:
             phase = "descent"
+        com_positions.append(com_pos.copy())
         rows.append(
             [
                 t,
@@ -245,12 +250,19 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
     df.to_csv(out_dir / "trajectory.csv", index=False)
     first = df[(df.support_l_N > 1) & (df.support_r_N > 1)]
     bilateral = float(first.t.iloc[0]) if len(first) else None
-    airborne = df[(df.support_l_N.abs() + df.support_r_N.abs()).cumsum() == 0]
+    airborne_mask = (df.support_l_N.abs() + df.support_r_N.abs()).cumsum() == 0
+    airborne = df[airborne_mask]
     aligned = df[(df.q_l < 0.005) & (df.q_r < 0.005)]
     aligned_at = float(aligned.t.iloc[0]) if len(aligned) else None
     err = airborne[["rocket_" + a for a in "xyz"]].values - airborne[["ref_" + a for a in "xyz"]].values
     xy_error = float(np.linalg.norm(err[:, :2], axis=1).max())
     z_error = float(np.abs(err[:, 2]).max())
+    com_err = (
+        np.asarray(com_positions)[airborne_mask.to_numpy()]
+        - airborne[["ref_" + a for a in "xyz"]].values
+    )
+    com_xy_error = float(np.linalg.norm(com_err[:, :2], axis=1).max())
+    com_z_error = float(np.abs(com_err[:, 2]).max())
     hold = df[df.t >= HOLD_WINDOW]
     loads = hold[["support_l_N", "support_r_N"]]
     zrange = float(hold.rocket_z.max() - hold.rocket_z.min())
@@ -295,6 +307,10 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
     )
     summary = dict(
         held=bool(held),
+        trajectory_profile="minimum_snap_7th_order",
+        controller_prototype="drag_flat_se3",
+        rotor_drag_coeff_inv_s=float(ROTOR_DRAG_COEFF),
+        composite_inertia_kgm2=[float(x) for x in inertia],
         booster_mass_kg=float(model.body_mass[booster]),
         drone_mass_kg=float(model.body_mass[drone]),
         assembly_mass_kg=float(mass),
@@ -318,6 +334,8 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
         rail_site_axes=dict(x="toward arm tip", y="left up, right down", z="inboard"),
         max_flight_xy_error_m=xy_error,
         max_flight_z_error_m=z_error,
+        max_com_xy_error_m=com_xy_error,
+        max_com_z_error_m=com_z_error,
         hold_max_center_offset_m=center_error,
         hold_vertical_range_m=zrange,
         hold_max_abs_vz_mps=float(hold.rocket_vz.abs().max()),

@@ -9,6 +9,40 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from towercatch.rail.drone_catch import (
+    APPROACH_DURATION,
+    START,
+    STATION,
+    flatness_feedforward,
+    min_snap,
+    vee,
+)
+
+
+def test_min_snap_and_rotor_drag_flatness_match_finite_differences():
+    np.testing.assert_allclose(min_snap(0.0, 5.0), np.zeros(5), atol=1e-12)
+    np.testing.assert_allclose(min_snap(5.0, 5.0), [1.0, 0.0, 0.0, 0.0, 0.0], atol=1e-12)
+
+    delta = STATION - START
+    t_eval = 2.3
+    eps = 1e-6
+
+    def eval_flat(tau: float):
+        prof = min_snap(tau, APPROACH_DURATION)[:, None] * delta
+        return flatness_feedforward(prof[1], prof[2], prof[3], prof[4])
+
+    rot0, omega0, domega0 = eval_flat(t_eval)
+    rot_p, omega_p, _ = eval_flat(t_eval + eps)
+    rot_m, omega_m, _ = eval_flat(t_eval - eps)
+
+    np.testing.assert_allclose(rot0.T @ rot0, np.eye(3), atol=1e-12)
+    assert np.linalg.det(rot0) == pytest.approx(1.0, abs=1e-12)
+
+    omega_num = vee(rot0.T @ ((rot_p - rot_m) / (2.0 * eps)))
+    domega_num = (omega_p - omega_m) / (2.0 * eps)
+    np.testing.assert_allclose(omega0, omega_num, atol=1e-8)
+    np.testing.assert_allclose(domega0, domega_num, atol=1e-8)
+
 
 def test_four_rotors_deliver_rigid_payload_to_both_rails(tmp_path):
     mj = pytest.importorskip("mujoco")
@@ -73,3 +107,6 @@ def test_four_rotors_deliver_rigid_payload_to_both_rails(tmp_path):
     assert result["rail_vertical_force_peak_right"] == pytest.approx(result["peak_support_N"][1])
     assert result["rocket_max_roll_tilt_deg"] < 0.1
     assert result["final_load_on_rails_fraction"] == pytest.approx(1.0, abs=0.02)
+    assert result["rotor_drag_coeff_inv_s"] == pytest.approx(0.18)
+    assert result["max_com_xy_error_m"] < 0.001
+    assert result["max_com_z_error_m"] < 0.001

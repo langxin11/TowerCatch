@@ -6,6 +6,7 @@ sweep         对早期夹持模型单个参数逐值扫描并汇总指标
 plot          从已有壳体夹持运行目录重画图
 cad-sim       运行 CAD 吊绳支脚落轨接载仿真
 drone-sim     运行四旋翼携一级火箭落轨接载仿真
+drone-bench   运行无塔架四旋翼飞控消融与抗扰评测套件
 cad-plot      绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）
 drone-plot    绘制四旋翼携箭追踪、推力与载荷转移图（双导出 PDF + PNG）
 record-cad    录制 CAD 吊绳接载双视角演示视频
@@ -169,6 +170,21 @@ def _cmd_drone_sim(args) -> int:
     return 0 if run_drone_catch(args.out, args.dt) else 1
 
 
+def _cmd_drone_bench(args) -> int:
+    from .flight.benchmark import run_drone_benchmarks
+
+    _, saved = run_drone_benchmarks(
+        args.out,
+        dt=args.dt,
+        make_plot=not args.no_plot,
+        preset=args.preset,
+    )
+    print(f"已写出评测报告: {args.out / 'summary.md'}")
+    for path in saved:
+        print(f"已写出图表: {path}")
+    return 0
+
+
 def _cmd_cad_plot(args) -> int:
     from .rail.forces_plot import plot_cad_forces
 
@@ -238,6 +254,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("drone-sim", help="运行四旋翼携一级火箭落轨接载仿真")
     _add_rail_sim_opts(p, root / "outputs" / "drone_demo")
     p.set_defaults(func=_cmd_drone_sim)
+
+    p = sub.add_parser("drone-bench", help="运行无塔架四旋翼飞控消融与抗扰评测套件")
+    _add_rail_sim_opts(p, root / "outputs" / "drone_benchmarks")
+    p.add_argument("--no-plot", action="store_true")
+    p.add_argument("--preset", choices=VALID_PRESETS, default=DEFAULT_PRESET, help="maniplot 风格预设")
+    p.set_defaults(func=_cmd_drone_bench)
 
     p = sub.add_parser("cad-plot", help="绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）")
     p.add_argument("--csv", type=Path, default=root / "outputs" / "cad_demo" / "trajectory.csv")

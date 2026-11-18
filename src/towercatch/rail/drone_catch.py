@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 import mujoco
 import numpy as np
@@ -12,6 +11,7 @@ import pandas as pd
 
 from ..config import load_config
 from ..filters import OneEuroFilter
+from ..modules import SceneAssemblyConfig, compose_sim_spec
 from ..flight import (
     DISK_RADIUS,
     DRONE_MASS,
@@ -26,7 +26,6 @@ from ..flight import (
     ROTOR_DRAG_COEFF,
     YAW_LEVERS,
     apply_rotor_drag,
-    attach_quadrotor,
     composite_inertia,
     flatness_feedforward,
     flight_control,
@@ -43,9 +42,7 @@ from .hoist_catch import (
     DT,
     compute_seating_metrics,
     contact_loads,
-    make_model,
     smooth,
-    vec,
 )
 
 __all__ = [
@@ -106,13 +103,16 @@ CONTACT_COLS = [
 
 
 def make_drone_model(dt: float = DT) -> str:
-    root = ET.fromstring(make_model(dt))
-    root.set("model", "Quadrotor CAD catch")
-    booster = root.find(".//body[@name='booster']")
-    booster.set("pos", vec(START))
-    attach_quadrotor(booster, root.find("actuator"))
-    ET.indent(root)
-    return ET.tostring(root, encoding="unicode")
+    """Compose the tower + booster + quadrotor capture scene via modular MjSpec."""
+    cfg = SceneAssemblyConfig(
+        dt=dt,
+        with_tower=True,
+        with_quadrotor=True,
+        with_booster=True,
+        start_pos=tuple(START.tolist()),
+        model_name="Quadrotor CAD catch",
+    )
+    return compose_sim_spec(cfg).to_xml()
 
 
 def reference(t: float, descent_at: float | None):

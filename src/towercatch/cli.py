@@ -11,6 +11,7 @@ cad-plot      绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）
 drone-plot    绘制四旋翼携箭追踪、推力与载荷转移图（双导出 PDF + PNG）
 record-cad    录制 CAD 吊绳接载双视角演示视频
 record-drone  录制四旋翼携箭接载双视角演示视频
+record-flight 渲染无塔架飞控测评 3D 空间场景图与对比演示视频
 
 早期壳体夹持命令支持 --config 与重复的 --set key=value。
 """
@@ -176,8 +177,12 @@ def _cmd_drone_bench(args) -> int:
     _, saved = run_drone_benchmarks(
         args.out,
         dt=args.dt,
+        payload=args.payload,
         make_plot=not args.no_plot,
         preset=args.preset,
+        render_scenes=args.render_scenes,
+        glb=args.glb,
+        font=args.font,
     )
     print(f"已写出评测报告: {args.out / 'summary.md'}")
     for path in saved:
@@ -214,6 +219,46 @@ def _cmd_record_drone(args) -> int:
 
     output, preview = record_drone_demo(args.trajectory, args.glb, args.output, args.font)
     print(f"{output}\n{preview}")
+    return 0
+
+
+def _cmd_record_flight(args) -> int:
+    from .flight.render import record_flight_benchmark, render_flight_scenes
+
+    target_dir = args.bench_dir
+    if args.payload == "both":
+        required = [
+            target_dir / sub / case / "trajectory.csv"
+            for sub in ("bare_drone", "with_booster")
+            for case in (
+                "Case_3_Nominal_DragFlatSE3",
+                "Case_5_Disturbed_DragFlatSE3",
+                "Case_6_Disturbed_AdaptiveSE3",
+                "Case_7_Disturbed_DOB_SE3",
+            )
+        ]
+    else:
+        sub = "bare_drone" if args.payload == "bare-drone" else "with_booster"
+        if (target_dir / sub / "Case_3_Nominal_DragFlatSE3" / "trajectory.csv").is_file():
+            target_dir = target_dir / sub
+        required = [
+            target_dir / case / "trajectory.csv"
+            for case in (
+                "Case_3_Nominal_DragFlatSE3",
+                "Case_5_Disturbed_DragFlatSE3",
+                "Case_6_Disturbed_AdaptiveSE3",
+                "Case_7_Disturbed_DOB_SE3",
+            )
+        ]
+
+    if not all(path.is_file() for path in required):
+        print("缺少飞控评测轨迹数据，请先运行 `uv run towercatch drone-bench`。", file=sys.stderr)
+        return 2
+    for scene_path in render_flight_scenes(target_dir, glb=args.glb, font=args.font):
+        print(scene_path)
+    if not args.scenes_only:
+        output, preview = record_flight_benchmark(target_dir, args.glb, args.output, args.font)
+        print(f"{output}\n{preview}")
     return 0
 
 
@@ -255,10 +300,21 @@ def main(argv: list[str] | None = None) -> int:
     _add_rail_sim_opts(p, root / "outputs" / "drone_demo")
     p.set_defaults(func=_cmd_drone_sim)
 
+    default_glb = root / "cad" / "exports" / "TowerCatch_parallel.glb"
+
     p = sub.add_parser("drone-bench", help="运行无塔架四旋翼飞控消融与抗扰评测套件")
     _add_rail_sim_opts(p, root / "outputs" / "drone_benchmarks")
+    p.add_argument(
+        "--payload",
+        choices=("both", "with-booster", "bare-drone"),
+        default="both",
+        help="评测载荷构型：both（裸机 vs 携箭对照）/ with-booster / bare-drone",
+    )
     p.add_argument("--no-plot", action="store_true")
     p.add_argument("--preset", choices=VALID_PRESETS, default=DEFAULT_PRESET, help="maniplot 风格预设")
+    p.add_argument("--render-scenes", action="store_true", help="同时渲染 3D 空间航迹场景图")
+    p.add_argument("--glb", type=Path, default=default_glb, help="CAD 总装 GLB 路径（不存在时自动回退）")
+    p.add_argument("--font", default=None, help="可选中文字体路径")
     p.set_defaults(func=_cmd_drone_bench)
 
     p = sub.add_parser("cad-plot", help="绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）")
@@ -274,7 +330,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--preset", choices=VALID_PRESETS, default=DEFAULT_PRESET, help="maniplot 风格预设")
     p.set_defaults(func=_cmd_drone_plot)
 
-    default_glb = root / "cad" / "exports" / "TowerCatch_parallel.glb"
     p = sub.add_parser("record-cad", help="录制 CAD 吊绳接载双视角演示视频")
     _add_record_opts(
         p,
@@ -292,6 +347,20 @@ def main(argv: list[str] | None = None) -> int:
         root / "assets" / "demo" / "drone_catch.mp4",
     )
     p.set_defaults(func=_cmd_record_drone)
+
+    p = sub.add_parser("record-flight", help="渲染无塔架飞控测评 3D 空间航迹图与对比视频")
+    p.add_argument("--bench-dir", type=Path, default=root / "outputs" / "drone_benchmarks")
+    p.add_argument(
+        "--payload",
+        choices=("both", "with-booster", "bare-drone"),
+        default="both",
+        help="渲染构型：both（双构型同屏对照）/ with-booster / bare-drone",
+    )
+    p.add_argument("--glb", type=Path, default=default_glb)
+    p.add_argument("--output", type=Path, default=root / "outputs" / "drone_benchmarks" / "drone_bench.mp4")
+    p.add_argument("--scenes-only", action="store_true", help="仅渲染静态 3D 场景图，不编码 MP4")
+    p.add_argument("--font", default=None, help="可选中文字体路径")
+    p.set_defaults(func=_cmd_record_flight)
 
     args = parser.parse_args(argv)
     try:

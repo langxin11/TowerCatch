@@ -12,6 +12,7 @@ import pandas as pd
 
 from ..config import load_config
 from ..filters import OneEuroFilter
+from ..modules import SceneAssemblyConfig, compose_sim_spec
 from . import geometry as cad
 from .geometry import MM, SIDES
 
@@ -37,135 +38,17 @@ def elem(parent: ET.Element, tag: str, **attrs: str) -> ET.Element:
 
 
 def make_model(dt: float = DT) -> str:
-    """Use millimetre CAD dimensions for geometry, SI for MuJoCo dynamics."""
-    root = ET.Element("mujoco", model="CAD nominal catch")
-    elem(root, "compiler", angle="radian", autolimits="true")
-    elem(elem(root, "visual"), "global", offwidth="1920", offheight="1080")
-    elem(
-        root,
-        "option",
-        timestep=str(dt),
-        gravity="0 0 -9.81",
-        integrator="implicitfast",
-        cone="elliptic",
-        iterations="80",
+    """Use millimetre CAD dimensions for geometry, SI for MuJoCo dynamics via MjSpec modules."""
+    start = (cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM + START_GAP)
+    cfg = SceneAssemblyConfig(
+        dt=dt,
+        with_tower=True,
+        with_quadrotor=False,
+        with_booster=True,
+        start_pos=start,
+        model_name="CAD nominal catch",
     )
-    default = elem(root, "default")
-    elem(
-        default,
-        "geom",
-        solref=".012 1",
-        solimp=".95 .99 .001",
-        friction=".7 .003 .001",
-        condim="3",
-        mass="0",
-    )
-    assets = elem(root, "asset")
-    world = elem(root, "worldbody")
-    elem(world, "geom", name="ground", type="plane", size="5 5 .1")
-    actuators = elem(root, "actuator")
-    for side, sign in SIDES:
-        arm = elem(
-            world,
-            "body",
-            name=f"arm_{side}",
-            pos=mm((cad.HINGE_X, sign * cad.HINGE_OFFSET_Y, cad.HINGE_Z)),
-        )
-        elem(
-            arm,
-            "joint",
-            name=f"hinge_{side}",
-            type="hinge",
-            axis=vec((0, 0, sign)),
-            range="-.02 .65",
-            damping="1",
-            armature=".02",
-        )
-        # Equivalent 5 kg beam. The CAD truss is visualized separately.
-        elem(arm, "inertial", pos=".72 0 0", mass="5", diaginertia=".012 .88 .88")
-        elem(actuators, "motor", name=f"motor_{side}", joint=f"hinge_{side}", ctrlrange="-120 120")
-        top, middle = cad.RAIL_TOP_Z, cad.RAIL_CENTER_X
-        half = cad.RAIL_FLAT_LENGTH / 2
-        # +X points to the tip; +Y points up on the left and down on the right.
-        # MuJoCo derives +Z = +X cross +Y, so both +Z axes point inboard.
-        elem(
-            arm,
-            "site",
-            name=f"rail_frame_{side}",
-            pos=mm((middle, 0, top)),
-            xyaxes=f"1 0 0 0 0 {sign}",
-            size="0.003",
-        )
-        elem(
-            arm,
-            "geom",
-            name=f"seat_{side}",
-            type="box",
-            pos=mm((middle, 0, top - 6)),
-            size=mm((half, cad.RAIL_HALF_WIDTH, 6)),
-        )
-        # Four CAD XZ section corners extruded across the 44 mm track width.
-        for end, x_inner, x_outer in (
-            ("entry", middle - half, middle - half - 120),
-            ("exit", middle + half, middle + half + 130),
-        ):
-            name = f"ramp_{end}_{side}"
-            vertices = [
-                (x, y, z)
-                for y in (-cad.RAIL_HALF_WIDTH, cad.RAIL_HALF_WIDTH)
-                for x, z in ((x_inner, top - 12), (x_inner, top), (x_outer, top + 10), (x_outer, top - 2))
-            ]
-            elem(assets, "mesh", name=name, vertex=mm(np.ravel(vertices)))
-            elem(arm, "geom", name=name, type="mesh", mesh=name)
-        # Convex hull of the 65 mm high working face plus its flat backing.
-        # The inboard circular arc is sampled across its height.
-        radius = 100.0
-        center = cad.SHELL_RADIUS - cad.HINGE_OFFSET_Y + radius
-        vertices = []
-        for x in (middle - 250, middle + 250):
-            for z in np.linspace(-32.5, 32.5, 17):
-                y = center - np.sqrt(radius**2 - z**2)
-                vertices.append((x, sign * y, z))
-            vertices.extend([(x, sign * (-35), -32.5), (x, sign * (-35), 32.5)])
-        name = f"buffer_{side}"
-        elem(assets, "mesh", name=name, vertex=mm(np.ravel(vertices)))
-        elem(arm, "geom", name=name, type="mesh", mesh=name)
-    booster = elem(
-        world,
-        "body",
-        name="booster",
-        pos=vec((cad.BOOSTER_X * MM, 0, cad.SEATED_BOOSTER_Z * MM + START_GAP)),
-    )
-    elem(booster, "freejoint", name="free")
-    elem(booster, "inertial", pos="0 0 0", mass="12", diaginertia="4.05 4.05 .094")
-    elem(booster, "geom", name="shell", type="cylinder", size=mm((cad.SHELL_RADIUS, cad.BOOSTER_HEIGHT / 2)))
-    for side, sign in SIDES:
-        z = cad.CATCH_FOOT_BOTTOM_Z + cad.CATCH_FOOT_HEIGHT / 2
-        elem(
-            booster,
-            "geom",
-            name=f"foot_{side}",
-            type="cylinder",
-            pos=mm((0, sign * cad.CATCH_FOOT_OFFSET_Y, z)),
-            size=mm((cad.CATCH_FOOT_RADIUS, cad.CATCH_FOOT_HEIGHT / 2)),
-        )
-        reach = cad.CATCH_FOOT_OFFSET_Y + cad.CATCH_FOOT_RADIUS - cad.SHELL_RADIUS
-        elem(
-            booster,
-            "geom",
-            name=f"bracket_{side}",
-            type="box",
-            pos=mm(
-                (
-                    0,
-                    sign * (cad.SHELL_RADIUS + reach / 2),
-                    z + cad.CATCH_FOOT_HEIGHT / 2 + cad.CATCH_BRACKET_HEIGHT / 2,
-                )
-            ),
-            size=mm((cad.CATCH_BRACKET_WIDTH / 2, reach / 2, cad.CATCH_BRACKET_HEIGHT / 2)),
-        )
-    ET.indent(root)
-    return ET.tostring(root, encoding="unicode")
+    return compose_sim_spec(cfg).to_xml()
 
 
 def smooth(value):

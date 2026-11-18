@@ -43,7 +43,16 @@ def test_replot_from_run_dir(tmp_path):
 
 @pytest.mark.parametrize(
     "subcmd",
-    ["cad-sim", "drone-sim", "drone-bench", "cad-plot", "drone-plot", "record-cad", "record-drone"],
+    [
+        "cad-sim",
+        "drone-sim",
+        "drone-bench",
+        "cad-plot",
+        "drone-plot",
+        "record-cad",
+        "record-drone",
+        "record-flight",
+    ],
 )
 def test_rail_subcommands_help(subcmd, capsys):
     with pytest.raises(SystemExit) as exc:

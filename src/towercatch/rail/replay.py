@@ -134,16 +134,31 @@ def concrete_texture() -> bytes:
     return stream.getvalue()
 
 
+def _body_pos_attr(root: ET.Element, body_name: str, default: str = "0 0 0") -> str:
+    """Return a body's position attribute, checking an enclosing MjSpec <frame> wrapper."""
+    body = root.find(f".//body[@name='{body_name}']")
+    if body is None:
+        raise ValueError(f"Body {body_name!r} not found in physics XML.")
+    if "pos" in body.attrib:
+        return body.attrib["pos"]
+    parents = {child: parent for parent in root.iter() for child in parent}
+    parent = parents.get(body)
+    if parent is not None and parent.tag == "frame" and "pos" in parent.attrib:
+        return parent.attrib["pos"]
+    return default
+
+
 def make_scene(meshes: list[dict], physics_xml: Path, add_visuals=None) -> mujoco.MjModel:
     root = ET.fromstring(PRESENTATION_SCENE)
     assets, world = root.find("asset"), root.find("worldbody")
     bodies = {"tower": world, "carriage": world}
     physics = ET.parse(physics_xml)
+    phys_root = physics.getroot()
     for side in ("left", "right"):
-        source = physics.find(f"./worldbody/body[@name='arm_{side}']")
+        source = phys_root.find(f".//body[@name='arm_{side}']")
         if source is None or source.find("joint") is None:
             raise ValueError(f"Missing {side} hinge in {physics_xml}")
-        body = ET.SubElement(world, "body", name=side, pos=source.attrib["pos"])
+        body = ET.SubElement(world, "body", name=side, pos=_body_pos_attr(phys_root, f"arm_{side}"))
         ET.SubElement(body, "joint", name=side, axis=source.find("joint").attrib["axis"])
         ET.SubElement(body, "inertial", pos="0 0 0", mass="1", diaginertia="1 1 1")
         bodies[side] = body
@@ -287,12 +302,14 @@ def record_hoist_demo(
     return output, preview
 
 
-def add_airframe(rocket: ET.Element, physics: ET.ElementTree) -> None:
+def add_airframe(rocket: ET.Element, physics: ET.ElementTree, *, include_flange: bool = True) -> None:
     """Visual airframe anchored to the physics model's fixed frame and thrust sites."""
-    source = physics.find(".//body[@name='drone']")
+    phys_root = physics.getroot()
+    source = phys_root.find(".//body[@name='drone']")
     if source is None:
         raise ValueError("The flight XML must contain the rigidly mounted drone body.")
-    drone = ET.SubElement(rocket, "body", name="airframe", pos=source.attrib["pos"])
+    airframe_pos = _body_pos_attr(phys_root, "drone", "0 0 1.12") if include_flange else "0 0 0"
+    drone = ET.SubElement(rocket, "body", name="airframe", pos=airframe_pos)
     graphite, steel = ".13 .18 .20 1", ".44 .49 .49 1"
     ochre, blade = ".94 .48 .08 1", ".10 .13 .15 1"
 
@@ -308,14 +325,17 @@ def add_airframe(rocket: ET.Element, physics: ET.ElementTree) -> None:
             **attrs,
         )
 
-    # A flange rests on the 1.0 m CAD crown. Four triangular struts support the deck.
-    geom(rocket, "cylinder", graphite, pos="0 0 1.009", size=".121 .009")
-    geom(rocket, "cylinder", steel, pos="0 0 1.019", size=".104 .004")
-    for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
-        start = f"{sx * 0.076} {sy * 0.076} 1.019"
-        end = f"{sx * 0.045} {sy * 0.045} 1.109"
-        geom(rocket, "capsule", steel, fromto=start + " " + end, size=".011")
-        geom(rocket, "cylinder", ochre, pos=f"{sx * 0.076} {sy * 0.076} 1.025", size=".012 .005")
+    if include_flange:
+        # A flange rests on the 1.0 m CAD crown. Four triangular struts support the deck.
+        geom(rocket, "cylinder", graphite, pos="0 0 1.009", size=".121 .009")
+        geom(rocket, "cylinder", steel, pos="0 0 1.019", size=".104 .004")
+        for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+            start = f"{sx * 0.076} {sy * 0.076} 1.019"
+            end = f"{sx * 0.045} {sy * 0.045} 1.109"
+            geom(rocket, "capsule", steel, fromto=start + " " + end, size=".011")
+            geom(rocket, "cylinder", ochre, pos=f"{sx * 0.076} {sy * 0.076} 1.025", size=".012 .005")
+    else:
+        geom(drone, "cylinder", graphite, pos="0 0 -.068", size=".055 .012")
     hub = source.find("geom[@name='drone_hub']")
     geom(drone, "box", graphite, pos="0 0 0", size=hub.attrib["size"])
     hx, hy, hz = np.fromstring(hub.attrib["size"], sep=" ")
@@ -328,7 +348,8 @@ def add_airframe(rocket: ET.Element, physics: ET.ElementTree) -> None:
         x, y, z = np.fromstring(site.attrib["pos"], sep=" ")
         radius = float(source.find(f"geom[@name='disk_{i}']").attrib["size"].split()[0])
         boom = source.find(f"geom[@name='boom_{i}']")
-        geom(drone, "capsule", graphite, fromto=boom.attrib["fromto"], size=boom.attrib["size"])
+        boom_attrs = {k: boom.attrib[k] for k in ("fromto", "pos", "quat", "size") if k in boom.attrib}
+        geom(drone, "capsule", graphite, **boom_attrs)
         geom(
             drone,
             "capsule",
@@ -402,9 +423,11 @@ def record_drone_frames(
         center[2] -= np.fromstring(foot.attrib["size"], sep=" ")[1]
         feet.append(center)
     angles = rotor_angles(rows)
-    rail_arm = source.find(".//body[@name='arm_left']")
+    phys_root = source.getroot()
+    rail_arm = phys_root.find(".//body[@name='arm_left']")
     rail = rail_arm.find("site[@name='rail_frame_left']")
-    rail_z = sum(float(part.attrib["pos"].split()[2]) for part in (rail_arm, rail))
+    arm_z = float(_body_pos_attr(phys_root, "arm_left").split()[2])
+    rail_z = arm_z + float(rail.attrib["pos"].split()[2])
     capture_xy = rows[["ref_x", "ref_y"]].iloc[-1].to_numpy()
     top = max(3.65, rows.drone_z.max() + 0.24)
     wide_target = np.array([(rows.rocket_x.max() - 0.24) / 2, 0, top / 2])

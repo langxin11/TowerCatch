@@ -8,6 +8,7 @@ import mujoco
 import numpy as np
 
 from .dynamics import (
+    BOOSTER_MASS,
     DRONE_MASS,
     DRONE_Z,
     MAX_ROTOR_N,
@@ -22,6 +23,8 @@ KP_POS = np.array([4.0, 4.0, 14.0])
 KV_POS = np.array([3.8, 3.8, 6.0])
 KR_ATT = np.array([500.0, 500.0, 12.0])
 KW_ATT = np.array([100.0, 100.0, 4.0])
+REF_MASS = BOOSTER_MASS + DRONE_MASS
+REF_INERTIA = nominal_composite_inertia(BOOSTER_MASS, DRONE_MASS)
 
 GAMMA_F = np.array([28.0, 28.0, 65.0])
 GAMMA_M = np.array([35.0, 35.0, 6.0])
@@ -41,6 +44,8 @@ class FlightControllerSpec:
     drag_ff_coeff: float = ROTOR_DRAG_COEFF
     assumed_booster_mass: float | None = None
     compensator: str = "none"
+    with_booster: bool = True
+    assumed_drone_mass: float | None = None
 
 
 class DisturbanceCompensator:
@@ -103,6 +108,9 @@ class DisturbanceCompensator:
         e_rot: np.ndarray,
         e_omega: np.ndarray,
         thrusts: np.ndarray,
+        *,
+        gamma_f_scale: float | np.ndarray = 1.0,
+        gamma_m_scale: float | np.ndarray = 1.0,
     ) -> None:
         """Record applied rotor wrench and advance Lyapunov adaptive law when active."""
         wrench = MIXER @ thrusts
@@ -110,12 +118,12 @@ class DisturbanceCompensator:
         self._prev_moment = wrench[1:].copy()
         if self.mode == "adaptive" and dt > 0.0:
             self.force_hat = np.clip(
-                self.force_hat + dt * GAMMA_F * (e_vel + ADAPT_CP * e_pos),
+                self.force_hat + dt * GAMMA_F * gamma_f_scale * (e_vel + ADAPT_CP * e_pos),
                 -FORCE_EST_BOUND,
                 FORCE_EST_BOUND,
             )
             self.torque_hat = np.clip(
-                self.torque_hat + dt * GAMMA_M * (e_omega + ADAPT_CR * e_rot),
+                self.torque_hat + dt * GAMMA_M * gamma_m_scale * (e_omega + ADAPT_CR * e_rot),
                 -TORQUE_EST_BOUND,
                 TORQUE_EST_BOUND,
             )
@@ -188,17 +196,47 @@ def desired_attitude_and_control(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute 4-rotor thrust commands and desired SO(3) rotation matrix."""
     ctrl_spec = FlightControllerSpec(drag_ff_coeff=drag_coeff) if spec is None else spec
-    if ctrl_spec.assumed_booster_mass is not None:
-        ctrl_mass = ctrl_spec.assumed_booster_mass + DRONE_MASS
-        ctrl_inertia = nominal_composite_inertia(ctrl_spec.assumed_booster_mass)
+    has_booster = (
+        mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "booster") >= 0
+        if model is not None
+        else ctrl_spec.with_booster
+    )
+    assumed_d = DRONE_MASS if ctrl_spec.assumed_drone_mass is None else ctrl_spec.assumed_drone_mass
+    if has_booster:
+        if ctrl_spec.assumed_booster_mass is not None or ctrl_spec.assumed_drone_mass is not None:
+            assumed_b = (
+                BOOSTER_MASS
+                if ctrl_spec.assumed_booster_mass is None
+                else ctrl_spec.assumed_booster_mass
+            )
+            ctrl_mass = assumed_b + assumed_d
+            ctrl_inertia = nominal_composite_inertia(assumed_b, assumed_d, with_booster=True)
+            offset_d = assumed_d
+        else:
+            ctrl_mass = mass
+            ctrl_inertia = inertia
+            offset_d = (
+                float(model.body_mass[model.body("drone").id]) if model is not None else DRONE_MASS
+            )
+        offset = np.array([0.0, 0.0, DRONE_Z * offset_d / ctrl_mass])
     else:
-        ctrl_mass = mass
-        ctrl_inertia = inertia
+        if ctrl_spec.assumed_drone_mass is not None:
+            ctrl_mass = assumed_d
+            ctrl_inertia = nominal_composite_inertia(drone_mass=assumed_d, with_booster=False)
+        else:
+            ctrl_mass = mass
+            ctrl_inertia = inertia
+        offset = np.zeros(3)
+
+    j_scale = ctrl_inertia / REF_INERTIA
+    kr_eff = KR_ATT * j_scale
+    kw_eff = KW_ATT * j_scale
+    m_adapt_scale = float(np.sqrt(ctrl_mass / REF_MASS))
+
     dof = booster_dof_adr(model, booster) if model is not None else (0 if len(data.qvel) == 6 else 2)
     rot = data.xmat[booster].reshape(3, 3)
     v_lin = data.qvel[dof : dof + 3]
     omega = data.qvel[dof + 3 : dof + 6]
-    offset = np.array([0.0, 0.0, DRONE_Z * DRONE_MASS / ctrl_mass])
     pos = data.xpos[booster] + rot @ offset - offset
     com_velocity = v_lin + rot @ np.cross(omega, offset)
     eff_drag = ctrl_spec.drag_ff_coeff
@@ -236,15 +274,24 @@ def desired_attitude_and_control(
         e_omega = omega - omega_d_body
         gyro = np.cross(omega, ctrl_inertia * omega)
         ang_acc_ff = ctrl_inertia * (rel_rot @ domega_d - np.cross(omega, omega_d_body))
-        moment = -KR_ATT * e_rot - KW_ATT * e_omega - comp_m + gyro + ang_acc_ff
+        moment = -kr_eff * e_rot - kw_eff * e_omega - comp_m + gyro + ang_acc_ff
     else:
         e_omega = omega
-        moment = -KR_ATT * e_rot - KW_ATT * e_omega - comp_m
+        moment = -kr_eff * e_rot - kw_eff * e_omega - comp_m
 
     collective = ctrl_mass * float(np.dot(acc_cmd, rot[:, 2]))
     thrusts = np.clip(MIXER_INV @ np.r_[collective, moment], 0.0, MAX_ROTOR_N)
     if compensator is not None and compensator.mode != "none":
-        compensator.post_step(dt, e_pos, e_vel, e_rot, e_omega, thrusts)
+        compensator.post_step(
+            dt,
+            e_pos,
+            e_vel,
+            e_rot,
+            e_omega,
+            thrusts,
+            gamma_f_scale=m_adapt_scale,
+            gamma_m_scale=j_scale,
+        )
     return thrusts, desired_rot
 
 

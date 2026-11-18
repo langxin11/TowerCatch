@@ -256,18 +256,33 @@ $$
 \theta_{\mathrm{tilt}} = \arccos\!\left(\operatorname{clip}\!\left(1 - 2(q_x^2 + q_y^2),\; -1,\; 1\right)\right).
 $$
 
-## 独立无塔架飞控评测套件（`flight` 模块）
+## 可插拔 `MjSpec` 子模块拼装与双构型自由飞行评测（`modules` 与 `flight`）
 
-为剥离塔架抱臂与落轨碰撞耦合、单独评测飞行器控制律的前馈补偿能力与抗扰鲁棒性，项目飞控核心逻辑已抽离为独立子包 [`src/towercatch/flight/`](../src/towercatch/flight/__init__.py)（含动力学/混控 [dynamics.py](../src/towercatch/flight/dynamics.py)、光滑轨迹 [trajectories.py](../src/towercatch/flight/trajectories.py)、$\mathrm{SE}(3)$ 几何控制器与外扰补偿器 [controller.py](../src/towercatch/flight/controller.py)、7 工况评测套件 [benchmark.py](../src/towercatch/flight/benchmark.py) 与 `maniplot` 双独立对比绘图 [plot.py](../src/towercatch/flight/plot.py)）；主线 [drone_catch.py](../src/towercatch/rail/drone_catch.py) 直接复用同一套飞控与动力学实现。
+全仓 MuJoCo 仿真场景已统一收敛为 [`src/towercatch/modules.py`](../src/towercatch/modules.py) 中的四套可插拔 `mujoco.MjSpec` 子模块，可通过 `SceneAssemblyConfig` 与 `compose_sim_spec` 自由插拔组合：
+- **`make_arena_spec`（场地底座）**：地坪几何、`tower_mount` 塔架挂点与 `craft_spawn` 飞行器生成挂点；
+- **`make_tower_spec`（塔架双臂）**：左右抱臂、铰链限位、电机、导坡斜坡、顶轨平面与弧形侧缓冲垫；
+- **`make_booster_spec`（一级箭体）**：`12.0 kg`、`2.0 m` 箭体壳体、可选双侧捕获支脚与顶部 `drone_mount` 接口；
+- **`make_quadrotor_spec`（四旋翼本体）**：`4.0 kg` 机架、4 路推进点与动力执行器、底部 `payload_mount` 接口。
 
-### 抗风与质量失配补偿律（`DisturbanceCompensator`）
+上述子模块支持统一拼装出「无塔架裸四旋翼（`4.0 kg`）」「无塔架携箭组合体（`16.0 kg`）」「塔架+吊绳箭体」「塔架+携箭四旋翼」及「塔架+裸机巡检」等全部构型；[`src/towercatch/rail/hoist_catch.py`](../src/towercatch/rail/hoist_catch.py)、[`src/towercatch/rail/drone_catch.py`](../src/towercatch/rail/drone_catch.py) 与 [`src/towercatch/flight/dynamics.py`](../src/towercatch/flight/dynamics.py) 均直接由同一 `compose_sim_spec` 驱动。
+
+### 惯量归一化 $\mathrm{SE}(3)$ 内环与抗扰补偿律
+
+为同时适配不带箭体（$\mathbf{J}_d = \operatorname{diag}(0.42, 0.42, 0.78)\text{ kg}\cdot\text{m}^2$）与带箭体（$\mathbf{J}_c = \operatorname{diag}(8.235, 8.235, 0.874)\text{ kg}\cdot\text{m}^2$）约 $19.6\times$ 的俯仰/横滚惯量跨度，[controller.py](../src/towercatch/flight/controller.py) 以名义携箭组合体（$m_{\mathrm{ref}} = 16.0\text{ kg}$，$\mathbf{J}_{\mathrm{ref}} = \mathbf{J}_c$）为基准对姿态内环与自适应律实施尺度归一化（在携箭名义构型下缩放系数严格为 $1.0$）：
+
+$$
+\mathbf{K}_R^{\mathrm{eff}} = \mathbf{K}_R \odot \frac{\mathbf{J}_{\mathrm{ctrl}}}{\mathbf{J}_{\mathrm{ref}}}, \qquad
+\mathbf{K}_\omega^{\mathrm{eff}} = \mathbf{K}_\omega \odot \frac{\mathbf{J}_{\mathrm{ctrl}}}{\mathbf{J}_{\mathrm{ref}}}, \qquad
+\boldsymbol{\gamma}_f^{\mathrm{eff}} = \boldsymbol{\gamma}_f \sqrt{\frac{m_{\mathrm{ctrl}}}{m_{\mathrm{ref}}}}, \qquad
+\boldsymbol{\gamma}_M^{\mathrm{eff}} = \boldsymbol{\gamma}_M \odot \frac{\mathbf{J}_{\mathrm{ctrl}}}{\mathbf{J}_{\mathrm{ref}}}.
+$$
 
 除名义**计阻平坦 $\mathrm{SE}(3)$** 控制律外，[controller.py](../src/towercatch/flight/controller.py) 在外环 $\mathbf{a}_{\mathrm{cmd}}$ 与内环 $\mathbf{M}_b$ 上分别叠加在线估计的集总外扰力 $-\hat{\mathbf{d}}_f / m_{\mathrm{nom}}$ 与扰动力矩 $-\hat{\mathbf{d}}_M$，提供两种受扰补偿模式：
 
 - **几何自适应 $\mathrm{SE}(3)$**（Goodarzi et al. 2015）：沿位置/速度与姿态/角速度复合滑模误差更新自适应估计量（参数 $\boldsymbol{\gamma}_f = [28, 28, 65]^T$、$\boldsymbol{\gamma}_M = [35, 35, 6]^T$、$c_p = 1.2$、$c_R = 1.5$）：
   $$
-  \dot{\hat{\mathbf{d}}}_f = \boldsymbol{\gamma}_f \odot \left(\mathbf{e}_v + c_p \mathbf{e}_p\right), \qquad
-  \dot{\hat{\mathbf{d}}}_M = \boldsymbol{\gamma}_M \odot \left(\mathbf{e}_\omega + c_R \mathbf{e}_R\right),
+  \dot{\hat{\mathbf{d}}}_f = \boldsymbol{\gamma}_f^{\mathrm{eff}} \odot \left(\mathbf{e}_v + c_p \mathbf{e}_p\right), \qquad
+  \dot{\hat{\mathbf{d}}}_M = \boldsymbol{\gamma}_M^{\mathrm{eff}} \odot \left(\mathbf{e}_\omega + c_R \mathbf{e}_R\right),
   $$
   其中 $\mathbf{e}_p = \tilde{\mathbf{p}} - \mathbf{p}_{\mathrm{ref}}$，$\mathbf{e}_v = \mathbf{v}_{\mathrm{com}} - \mathbf{v}_{\mathrm{ref}}$，并对 $(\hat{\mathbf{d}}_f, \hat{\mathbf{d}}_M)$ 分别施加 $[-45, 45]\text{ N}$ 与 $[-25, 25]\text{ N}\cdot\text{m}$ 限幅防积分饱和。
 - **动量扰动观测 $\mathrm{SE}(3)$（Momentum DOB）**（Tomić et al. 2017）：由上一拍限幅后的实际总推力 $f_{\mathrm{act}}$、体力矩 $\mathbf{M}_{\mathrm{act}}$ 与名义动力学模型驱动一阶动量残差观测器（截止频率 $\omega_{of} = 12\text{ rad/s}$、$\omega_{oM} = 18\text{ rad/s}$）：
@@ -278,29 +293,36 @@ $$
   \hat{\mathbf{d}}_M = \omega_{oM}\!\left(\mathbf{J}_{\mathrm{nom}}\boldsymbol{\omega} - \int_0^t\!\left(\mathbf{M}_{\mathrm{act}} - \boldsymbol{\omega}\times(\mathbf{J}_{\mathrm{nom}}\boldsymbol{\omega}) + \hat{\mathbf{d}}_M\right)\mathrm{d}\tau\right).
   $$
 
-### 双环境对照评测结果（`dt = 0.001 s`）
+### 双构型对照评测结果（`dt = 0.001 s`）
 
-运行 `uv run towercatch drone-bench`（或 `uv run python scripts/run_drone_benchmarks.py`）在 `outputs/drone_benchmarks/` 下生成 `summary.md`、`summary.csv`、`summary.json` 以及两张控制变量的独立对比图：**名义消融图 `nominal_ablation.png/.pdf`** 与 **受扰鲁棒图 `disturbed_robustness.png/.pdf`**。
+运行 `uv run towercatch drone-bench`（默认 `--payload both`，亦可选 `--payload bare-drone` 或 `with-booster`）在 `outputs/drone_benchmarks/` 下生成汇总报告 `summary.md`、子目录 `bare_drone/` 与 `with_booster/` 各自的消融/抗扰对比图 `nominal_ablation.png/.pdf` 与 `disturbed_robustness.png/.pdf`，以及跨构型对比图 **`payload_comparison.png/.pdf`**；再运行 `uv run towercatch record-flight` 可渲染 3D 序列图（`lemniscate_sequence.png`）、受扰 3D 场景图（`disturbed_scene.png`）、跨构型 2×2 三维对比图 **`payload_scene_comparison.png`**、双构型同屏对比视频 **`drone_bench.mp4`** 与静帧 **`preview.png`**。
 
-#### 1. 名义无扰环境消融评测（`nominal_ablation.png/.pdf`）
+#### 1. 不带一级箭体 vs 带一级箭体名义消融对比（三维 8 字机动）
 
-| 工况 | 说明 | 位置 RMSE (mm) | 稳态 RMSE (mm) | 最大位置误差 (mm) | 终值误差 (mm) | 最大姿态误差 (°) | 峰值单桨推力 (N) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `Case_1_Nominal_QuasiStatic` | 名义三维 8 字：准静态 $\mathrm{SE}(3)$ 基线（无微分平坦与阻力前馈） | 38.92 | 43.34 | 114.85 | 5.91 | 6.984 | 46.19 |
-| `Case_2_Nominal_FlatSE3` | 名义三维 8 字：无阻平坦 $\mathrm{SE}(3)$（开启微分平坦前馈，关闭阻力补偿） | 23.90 | 26.64 | 55.75 | 1.65 | 0.677 | 44.60 |
-| `Case_3_Nominal_DragFlatSE3` | 名义三维 8 字：计阻平坦 $\mathrm{SE}(3)$（计及旋翼阻力的微分平坦 $\mathrm{SE}(3)$） | 0.29 | 0.33 | 0.71 | 0.03 | 0.002 | 44.90 |
-| `Case_4_Nominal_ApproachHover` | 名义斜向进近急停悬停（5.6 s Minimum-Snap + 2.4 s 悬停保位） | 0.10 | 0.11 | 0.17 | 0.00 | 0.000 | 41.44 |
+| 构型 | 工况 | 位置 RMSE (mm) | 终值误差 (mm) | 最大姿态误差 (°) | 峰值单桨推力 (N) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 裸机 `4.0 kg` | `Case_1_Nominal_QuasiStatic`（准静态 SE(3)） | 38.90 | 5.91 | 6.982 | 11.10 |
+| 裸机 `4.0 kg` | `Case_2_Nominal_FlatSE3`（无阻平坦 SE(3)） | 23.90 | 1.65 | 0.677 | 10.73 |
+| 裸机 `4.0 kg` | `Case_3_Nominal_DragFlatSE3`（计阻平坦 SE(3)） | 0.29 | 0.03 | 0.002 | 10.88 |
+| 携箭 `16.0 kg` | `Case_1_Nominal_QuasiStatic`（准静态 SE(3)） | 38.92 | 5.91 | 6.984 | 46.19 |
+| 携箭 `16.0 kg` | `Case_2_Nominal_FlatSE3`（无阻平坦 SE(3)） | 23.90 | 1.65 | 0.677 | 44.60 |
+| 携箭 `16.0 kg` | `Case_3_Nominal_DragFlatSE3`（计阻平坦 SE(3)） | 0.29 | 0.03 | 0.002 | 44.90 |
 
-#### 2. 受扰失配环境鲁棒对比（`disturbed_robustness.png/.pdf`）
+得益于惯量归一化内环与质量对齐外环，两组质量与转动惯量跨度近 `20×` 的构型在名义环境下的跟踪精度保持尺度一致（`0.29 mm` RMSE），而裸四旋翼单桨峰值推力仅占 `65 N` 上限的 `~17%`，携带一级箭体后升至 `~69%`。
 
-同一受扰场景注入箭体质量 $+15\%$ 失配（真实箭体 `13.8 kg`、控制器仍按名义 `12.0 kg` 建模，竖向恒定未知载荷 $-17.66\text{ N}$）与连续时变横风螺旋力：
+#### 2. 受扰失配环境鲁棒对比（同时注入时变横风 + 自身总质量 `+15%` 失配）
 
-| 工况 | 说明 | 位置 RMSE (mm) | 稳态 RMSE (mm) | 最大位置误差 (mm) | 终值误差 (mm) | 最大姿态误差 (°) | 峰值单桨推力 (N) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `Case_5_Disturbed_DragFlatSE3` | 受扰三维 8 字：名义计阻平坦 $\mathrm{SE}(3)$（无抗扰补偿） | 98.64 | 99.95 | 119.37 | 107.47 | 1.006 | 52.60 |
-| `Case_6_Disturbed_AdaptiveSE3` | 受扰三维 8 字：几何自适应 $\mathrm{SE}(3)$（Goodarzi 2015） | 39.86 | 33.32 | 85.16 | 26.19 | 1.096 | 52.89 |
-| `Case_7_Disturbed_DOB_SE3` | 受扰三维 8 字：动量扰动观测 $\mathrm{SE}(3)$（Tomić 2017） | 9.85 | 8.77 | 26.68 | 6.56 | 1.466 | 52.30 |
+受扰算例统一施加同一连续时变横风矢量，并令真实总质量偏高 `+15%`（裸四旋翼实际 `4.6 kg` / 未知载荷 `-5.89 N`；携箭实际箭体 `13.8 kg` / 未知载荷 `-17.66 N`）：
 
-结果清晰显示：名义无扰下**计阻平坦 $\mathrm{SE}(3)$**将连续三维 8 字误差从 `38.92 mm` 降至 `0.29 mm`；在风扰与 `+15%` 质量失配下，无补偿名义控制器因缺乏积分作用存在 `98.64 mm` 稳态静差，**几何自适应 $\mathrm{SE}(3)$** 可逐渐收敛至 `26.19 mm` 终值误差，而**动量扰动观测 $\mathrm{SE}(3)$** 在约 `0.35 s` 内即准确辨识出 `-17.66 N` 失配重力并实时前馈抵消时变横风，将全程 RMSE 压缩至 `9.85 mm`（终值 `6.56 mm`）。
+| 构型 | 工况 | 位置 RMSE (mm) | 稳态 RMSE (mm) | 终值误差 (mm) | 最大体倾角 (°) | 峰值单桨推力 (N) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 裸机 `4.0 kg` | `Case_5_Disturbed_DragFlatSE3`（无抗扰补偿） | 256.03 | 251.13 | 342.64 | 15.25 | 16.44 |
+| 裸机 `4.0 kg` | `Case_6_Disturbed_AdaptiveSE3`（几何自适应 SE(3)） | 96.38 | 80.37 | 119.40 | 16.26 | 16.79 |
+| 裸机 `4.0 kg` | `Case_7_Disturbed_DOB_SE3`（动量扰动观测 SE(3)） | 30.94 | 24.01 | 25.40 | 15.74 | 15.86 |
+| 携箭 `16.0 kg` | `Case_5_Disturbed_DragFlatSE3`（无抗扰补偿） | 98.64 | 99.95 | 107.47 | 14.17 | 52.60 |
+| 携箭 `16.0 kg` | `Case_6_Disturbed_AdaptiveSE3`（几何自适应 SE(3)） | 39.86 | 33.32 | 26.19 | 14.49 | 52.89 |
+| 携箭 `16.0 kg` | `Case_7_Disturbed_DOB_SE3`（动量扰动观测 SE(3)） | 9.85 | 8.77 | 6.56 | 14.41 | 52.30 |
+
+结果清晰揭示了构型差异：**同一横向阵风对 `4.0 kg` 轻质裸机造成的扰动加速度是 `16.0 kg` 携箭组合体的约 `4×`**，无补偿时裸机风漂高达 `256.03 mm`（携箭 `98.64 mm`），**动量扰动观测 $\mathrm{SE}(3)$** 在两构型下均快速辨识出真实质量失配与横风并分别将误差压缩至 `30.94 mm` 与 `9.85 mm`；同时携箭构型下峰值单桨推力达到 `52.30 N`（占 `65 N` 上限 `80.5%`），显式量化了带箭重载时的执行器饱和边界约束。
 
 非名义偏差工况与后续待验证计划见 [04 接触流程风险与验证路线图](04_validation_roadmap.md)。

@@ -7,15 +7,20 @@ from xml.etree import ElementTree as ET
 import mujoco
 import numpy as np
 
-BOOSTER_MASS = 12.0
-BOOSTER_INERTIA = np.array([4.05, 4.05, 0.094])
-DRONE_MASS = 4.0
-DRONE_Z = 1.12
-DRONE_INERTIA = np.array([0.42, 0.42, 0.78])
-HUBS = 0.52 * np.array([[1, 1], [-1, 1], [-1, -1], [1, -1]])
-DISK_RADIUS = 0.27
-YAW_LEVERS = np.array([0.018, -0.018, 0.018, -0.018])
-MAX_ROTOR_N = 65.0
+from ..modules import (
+    BOOSTER_INERTIA,
+    BOOSTER_MASS,
+    DISK_RADIUS,
+    DRONE_INERTIA,
+    DRONE_MASS,
+    DRONE_Z,
+    HUBS,
+    MAX_ROTOR_N,
+    YAW_LEVERS,
+    SceneAssemblyConfig,
+    compose_sim_spec,
+)
+
 ROTOR_DRAG_COEFF = 0.18  # 1/s, isotropic planar linear rotor drag (Faessler et al. 2018)
 # Rows map rotor thrust to collective force, roll, pitch, and yaw moment.
 MIXER = np.vstack((np.ones(4), HUBS[:, 1], -HUBS[:, 0], YAW_LEVERS))
@@ -36,8 +41,15 @@ def attach_quadrotor(
     drone_mass: float = DRONE_MASS,
 ) -> ET.Element:
     """Attach the 4-rotor quadrotor body, rotor sites, and motors atop a booster body."""
+    scale = drone_mass / DRONE_MASS
     drone = _elem(booster, "body", name="drone", pos=_vec((0, 0, DRONE_Z)))
-    _elem(drone, "inertial", pos="0 0 0", mass=str(drone_mass), diaginertia=_vec(DRONE_INERTIA))
+    _elem(
+        drone,
+        "inertial",
+        pos="0 0 0",
+        mass=str(drone_mass),
+        diaginertia=_vec(DRONE_INERTIA * scale),
+    )
     _elem(drone, "geom", name="drone_hub", type="box", size=".18 .15 .06", rgba=".14 .2 .26 1")
     _elem(drone, "geom", name="mount", type="cylinder", pos="0 0 -.08", size=".07 .08")
     for idx, ((x, y), drag) in enumerate(zip(HUBS, YAW_LEVERS), 1):
@@ -79,40 +91,58 @@ def make_free_flight_model(
     dt: float = 0.001,
     booster_mass: float = BOOSTER_MASS,
     start_pos: tuple[float, float, float] | np.ndarray = (0.0, 0.0, 2.5),
+    *,
+    with_booster: bool = True,
+    drone_mass: float = DRONE_MASS,
 ) -> str:
     """Build an obstacle-free MuJoCo XML for decoupled quadrotor flight benchmarking."""
-    scale = booster_mass / BOOSTER_MASS
-    root = ET.Element("mujoco", model="Free-flight quadrotor booster")
-    _elem(root, "compiler", angle="radian", autolimits="true")
-    _elem(root, "option", timestep=str(dt), gravity="0 0 -9.81", integrator="implicitfast")
-    world = _elem(root, "worldbody")
-    _elem(world, "geom", name="ground", type="plane", size="5 5 .1", contype="0", conaffinity="0")
-    booster = _elem(world, "body", name="booster", pos=_vec(start_pos))
-    _elem(booster, "freejoint", name="free")
-    _elem(
-        booster,
-        "inertial",
-        pos="0 0 0",
-        mass=str(booster_mass),
-        diaginertia=_vec(BOOSTER_INERTIA * scale),
+    cfg = SceneAssemblyConfig(
+        dt=dt,
+        with_tower=False,
+        with_quadrotor=True,
+        with_booster=with_booster,
+        booster_mass=booster_mass,
+        drone_mass=drone_mass,
+        start_pos=tuple(np.asarray(start_pos, dtype=float).tolist()),
+        model_name="Free-flight quadrotor booster" if with_booster else "Free-flight bare quadrotor",
     )
-    _elem(booster, "geom", name="shell", type="cylinder", size="0.125 0.75", contype="0", conaffinity="0")
-    actuator = _elem(root, "actuator")
-    attach_quadrotor(booster, actuator)
-    ET.indent(root)
-    return ET.tostring(root, encoding="unicode")
+    return compose_sim_spec(cfg).to_xml()
 
 
 def booster_dof_adr(model: mujoco.MjModel, booster: int) -> int:
-    """Return the starting index in qvel/qacc for the booster's 6-DOF freejoint."""
+    """Return the starting index in qvel/qacc for the controlled body's 6-DOF freejoint."""
     return int(model.jnt_dofadr[model.body_jntadr[booster]])
+
+
+def craft_kinematics_params(
+    model: mujoco.MjModel,
+) -> tuple[int, bool, float, np.ndarray, np.ndarray]:
+    """Return (root_body_id, has_booster, total_mass, principal_inertia, com_offset)."""
+    booster_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "booster")
+    drone_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "drone")
+    if booster_id >= 0:
+        mass = float(model.body_subtreemass[booster_id])
+        drone_mass = float(model.body_mass[drone_id])
+        inertia = composite_inertia(model, booster_id, drone_id)
+        offset = np.array([0.0, 0.0, DRONE_Z * drone_mass / mass])
+        return int(booster_id), True, mass, inertia, offset
+    if drone_id < 0:
+        raise ValueError("Model must contain either a 'booster' or a 'drone' root body.")
+    mass = float(model.body_subtreemass[drone_id])
+    inertia = model.body_inertia[drone_id].copy()
+    return int(drone_id), False, mass, inertia, np.zeros(3)
 
 
 def nominal_composite_inertia(
     booster_mass: float = BOOSTER_MASS,
     drone_mass: float = DRONE_MASS,
+    *,
+    with_booster: bool = True,
 ) -> np.ndarray:
-    """Compute nominal principal inertia [J_xx, J_yy, J_zz] via the parallel-axis theorem."""
+    """Compute nominal principal inertia [J_xx, J_yy, J_zz] for booster+drone or bare drone."""
+    i_d = DRONE_INERTIA * (drone_mass / DRONE_MASS)
+    if not with_booster:
+        return i_d.copy()
     scale = booster_mass / BOOSTER_MASS
     i_b = BOOSTER_INERTIA * scale
     mass_tot = booster_mass + drone_mass
@@ -121,9 +151,9 @@ def nominal_composite_inertia(
     d_d = DRONE_Z - offset_z
     return np.array(
         [
-            i_b[0] + booster_mass * d_b**2 + DRONE_INERTIA[0] + drone_mass * d_d**2,
-            i_b[1] + booster_mass * d_b**2 + DRONE_INERTIA[1] + drone_mass * d_d**2,
-            i_b[2] + DRONE_INERTIA[2],
+            i_b[0] + booster_mass * d_b**2 + i_d[0] + drone_mass * d_d**2,
+            i_b[1] + booster_mass * d_b**2 + i_d[1] + drone_mass * d_d**2,
+            i_b[2] + i_d[2],
         ]
     )
 

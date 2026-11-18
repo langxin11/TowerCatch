@@ -1,11 +1,20 @@
 """Decoupled quadrotor flight dynamics, trajectories, SE(3) control, and benchmarks."""
 
-from .benchmark import DRONE_BENCHMARKS, run_drone_benchmarks, run_flight_case
+from .benchmark import (
+    BARE_MISMATCH_LOAD_N,
+    DRONE_BENCHMARKS,
+    build_drone_benchmarks,
+    run_drone_benchmarks,
+    run_flight_case,
+    wind_wrench,
+)
 from .controller import (
     KP_POS,
     KR_ATT,
     KV_POS,
     KW_ATT,
+    REF_INERTIA,
+    REF_MASS,
     DisturbanceCompensator,
     FlightControllerSpec,
     desired_attitude_and_control,
@@ -31,13 +40,28 @@ from .dynamics import (
     attach_quadrotor,
     booster_dof_adr,
     composite_inertia,
+    craft_kinematics_params,
     make_free_flight_model,
     nominal_composite_inertia,
 )
-from .plot import plot_disturbed_robustness, plot_drone_benchmarks, plot_nominal_ablation
+from .plot import (
+    plot_disturbed_robustness,
+    plot_drone_benchmarks,
+    plot_nominal_ablation,
+    plot_payload_comparison,
+)
 from .trajectories import lemniscate_3d, min_snap, quintic
+from .render import (
+    make_flight_scene,
+    record_flight_benchmark,
+    render_disturbed_scene,
+    render_flight_scenes,
+    render_lemniscate_sequence,
+    render_payload_scene_comparison,
+)
 
 __all__ = [
+    "BARE_MISMATCH_LOAD_N",
     "BOOSTER_INERTIA",
     "BOOSTER_MASS",
     "DISK_RADIUS",
@@ -55,25 +79,37 @@ __all__ = [
     "MAX_ROTOR_N",
     "MIXER",
     "MIXER_INV",
+    "REF_INERTIA",
+    "REF_MASS",
     "ROTOR_DRAG_COEFF",
     "YAW_LEVERS",
     "apply_rotor_drag",
     "attach_quadrotor",
     "booster_dof_adr",
+    "build_drone_benchmarks",
     "composite_inertia",
+    "craft_kinematics_params",
     "desired_attitude_and_control",
     "flatness_feedforward",
     "flight_control",
     "lemniscate_3d",
+    "make_flight_scene",
     "make_free_flight_model",
     "min_snap",
     "nominal_composite_inertia",
     "plot_disturbed_robustness",
     "plot_drone_benchmarks",
     "plot_nominal_ablation",
+    "plot_payload_comparison",
     "quintic",
+    "record_flight_benchmark",
+    "render_disturbed_scene",
+    "render_flight_scenes",
+    "render_lemniscate_sequence",
+    "render_payload_scene_comparison",
     "run_drone_benchmarks",
     "run_flight_case",
     "unit_with_derivs",
     "vee",
+    "wind_wrench",
 ]

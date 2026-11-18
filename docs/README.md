@@ -10,7 +10,7 @@
 | --- | --- |
 | [01 系统概念](01_system_concept.md) | 支脚落轨接载与早期壳体夹持的承载对比与研究边界 |
 | [02 一级助推器 CAD 装配](02_cad_assembly.md) | 两种姿态、预览图、空间桁架抱臂与同轴滑架尺寸及导出方法 |
-| [03 支脚落轨与四旋翼接载动力学模型](03_rail_and_drone_dynamics.md) | 已实现的吊绳/四旋翼接载工况、左右轨力坐标系、碰撞几何与 `summary.json` 指标 |
+| [03 支脚落轨与四旋翼接载动力学模型](03_rail_and_drone_dynamics.md) | 吊绳/四旋翼接载工况、数学模型与 $\mathrm{SE}(3)$ 控制方程、左右轨力坐标系及 `summary.json` 指标 |
 | [04 接触流程风险与验证路线图](04_validation_roadmap.md) | 待验证的接触风险、缓冲柔度标定与三阶段容差扫描计划 |
 
 ### 物理缩比与硬件参考
@@ -36,7 +36,8 @@
 | 目录 | 定位 |
 | --- | --- |
 | [`cad/`](../cad/catch_geometry.py) | CadQuery 参数化总装源码与独立导出环境（`cad/.venv`） |
-| [`src/towercatch/rail/`](../src/towercatch/rail/__init__.py) | 当前主力支脚落轨、四旋翼飞控接载、网格导出、绘图与视频录制模块 |
+| [`src/towercatch/flight/`](../src/towercatch/flight/__init__.py) | 独立无塔架四旋翼动力学、Minimum-Snap/8 字轨迹、$\mathrm{SE}(3)$ 飞控及消融评测套件 |
+| [`src/towercatch/rail/`](../src/towercatch/rail/__init__.py) | 当前主力支脚落轨、四旋翼携箭接载、网格导出、绘图与视频录制模块 |
 | [`src/towercatch/`](../src/towercatch/cli.py) | 统一 CLI 入口及早期壳体夹持仿真、Preflight、导纳控制与参数扫描核心 |
 | [`scripts/`](../scripts/verify_all.py) | 命令行兼容薄入口、基准评测与一键全仓验证脚本 `verify_all.py` |
 | [`simulation/mjcf/`](../simulation/mjcf/towercatch_minimal.xml) | 早期壳体夹持最小 MJCF 模型 |

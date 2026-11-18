@@ -50,7 +50,7 @@ uv run towercatch drone-sim
 uv run towercatch record-drone
 ```
 
-运行 `uv run towercatch drone-plot`（或 `uv run python scripts/plot_drone_catch.py`）可生成遵从 `maniplot` 规范的 `outputs/drone_demo/flight_and_forces.png/.pdf`，展示位置/水平距跟踪、四路旋翼推力分配及向双轨转移载荷的过程。亦可通过原脚本入口 `uv run python scripts/simulate_drone_catch.py` 与 `uv run python scripts/record_drone_demo.py` 直接调用。`outputs/drone_demo/trajectory.csv` 保存逐步参考位置、实际位姿、推力和接触力，`summary.json` 汇总跟踪和接载结果。视频中的左右轨支承力均按世界坐标向上为正，轨道局部力的正方向见[左右轨坐标系](docs/03_rail_and_drone_dynamics.md#左右轨的力坐标系)。
+运行 `uv run towercatch drone-plot`（或 `uv run python scripts/plot_drone_catch.py`）可生成遵从 `maniplot` 规范的 `outputs/drone_demo/flight_and_forces.png/.pdf`，展示位置/水平距跟踪、四路旋翼推力分配及向双轨转移载荷的过程。亦可通过原脚本入口 `uv run python scripts/simulate_drone_catch.py` 与 `uv run python scripts/record_drone_demo.py` 直接调用。若需剥离塔架碰撞、单独评测飞控的连续三维 8 字消融与抗风/质量失配自适应/扰动观测控制性能，可运行 `uv run towercatch drone-bench`（或 `scripts/run_drone_benchmarks.py`），在 `outputs/drone_benchmarks/` 生成双环境对比报告 `summary.md` 以及两张独立图表 `nominal_ablation.png/.pdf` 与 `disturbed_robustness.png/.pdf`。`outputs/drone_demo/trajectory.csv` 保存逐步参考位置、实际位姿、推力和接触力，`summary.json` 汇总跟踪和接载结果。视频中的左右轨支承力均按世界坐标向上为正，轨道局部力的正方向见[左右轨坐标系](docs/03_rail_and_drone_dynamics.md#左右轨的力坐标系)。
 
 ## 组会演示：用 CAD 总装模拟支脚落轨
 

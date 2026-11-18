@@ -12,15 +12,15 @@
 
 ## 无人机固连一级火箭的下降演示
 
-[四旋翼接载仿真模块](../src/towercatch/rail/drone_catch.py)（CLI：`uv run towercatch drone-sim`，兼容脚本 [simulate_drone_catch.py](../scripts/simulate_drone_catch.py)）在同一组 CAD 接触面上增加 4 kg 的四旋翼。机体与 12 kg 箭体之间采用固定连接，整个组合体有六个自由度。四个旋翼分别沿机体向上施加推力，各自作用点到中心的偏置产生滚转和俯仰力矩，旋向交替产生偏航反扭矩。单旋翼推力限值为 65 N。无人机的质量、惯量与推力上限为演示参数，模型采用理想执行器。
+[四旋翼接载仿真模块](../src/towercatch/rail/drone_catch.py)（CLI：`uv run towercatch drone-sim`，兼容脚本 [simulate_drone_catch.py](../scripts/simulate_drone_catch.py)）在同一组 CAD 接触面上增加 4 kg 的四旋翼。机体与 12 kg 箭体之间采用固定连接，整个组合体有六个自由度。仿真中引入 Faessler et al. (2018) 平面线性旋翼气动阻力模型（$d_\perp = 0.18\text{ s}^{-1}$，作用于组合体合成质心）；四个旋翼分别沿机体向上施加推力，各自作用点到中心的偏置产生滚转和俯仰力矩，旋向交替产生偏航反扭矩。单旋翼推力限值为 65 N。无人机的质量、惯量与推力上限为演示参数，执行器采用理想瞬时推力响应。
 
-下降轨迹给出位置、速度和加速度参考。飞控结合加速度前馈、重力补偿和位置/速度反馈计算所需推力方向，姿态与角速度反馈给出力矩，再分配到四个旋翼。抱臂独立通过关节 PD 闭合。支脚接近轨面时，竖向参考延伸到名义落座高度以下 35 mm，以建立支承预载。判断空中跟踪误差时应取首次接触前的数据。
+飞控原型整合 Mellinger & Kumar (2011) 的七次 **Minimum-Snap** 参考轨迹、Faessler et al. (2018) 的含旋翼阻力微分平坦前馈（解析求取 $\mathbf{R}_{d,\mathrm{ff}}, \boldsymbol{\omega}_d, \dot{\boldsymbol{\omega}}_d$）以及 Lee et al. (2010) 的完整 $\mathrm{SE}(3)$ 几何追踪控制律（含角速度误差、陀螺耦合补偿与复合惯量角加速度前馈），最后由混控逆阵分配到四个旋翼。抱臂独立通过关节 PD 闭合。支脚接近轨面时，竖向参考延伸到名义落座高度以下 35 mm，以建立支承预载。判断空中跟踪误差时应取首次接触前的数据。
 
 两侧原始与 One Euro 滤波支承力均持续超过 2 N 达 0.15 s 后，飞控在 1 s 内将旋翼推力平滑降为零。此工况在最后保持段核对两侧反力之和与组合重量 156.96 N 的差，并检查单侧持续支承、竖向运动和触地状态。视频使用世界系向上的轨面反力，逐步数据同时保留左右轨局部分量；通过 `uv run towercatch drone-plot` 可导出轨迹跟踪、单旋翼推力分配及双轨载荷转移曲线图（PDF 与 600 DPI PNG）。[视频与复现命令](../README.md#组会演示无人机携一级火箭下降接载)
 
-初始箭体中心距捕获中心的水平距离为 1.66 m，支脚底面高于轨顶 2.40 m。飞控先沿平滑斜降轨迹飞到平座上方，目标竖向间隙为 0.42 m。实测位置、速度与倾角满足悬停条件并持续 0.65 s 后，抱臂才开始闭合。双臂对准后，飞控才开始最后的竖直缓降。四个旋翼沿 X 或 Y 方向测得的外缘总跨度为 1.58 m。
+初始箭体中心距捕获中心的水平距离为 1.66 m，支脚底面高于轨顶 2.40 m。飞控先沿 5.6 s 的平滑斜降轨迹飞到平座上方，目标竖向间隙为 0.42 m。实测位置、速度与倾角满足悬停条件并持续 0.65 s 后，抱臂才开始闭合。双臂对准后，飞控才开始 8.2 s 的竖直缓降。四个旋翼沿 X 或 Y 方向测得的外缘总跨度为 1.58 m。
 
-在 1 ms 步长的名义运行中，组合体在 6.40 s 到达轨面上方，水平偏差约 6.5 mm。7.05 s 抱臂开始闭合，8.21 s 双臂对准，13.65 s 双侧落轨。缓降段最大下降速度为 0.122 m/s，触轨前降至 0.059 m/s。14.86 s 旋翼推力降为零，双轨随后持续支承到 19 s。末帧世界系向上的支承力为左轨 77.94 N、右轨 79.02 N。这组数值对应名义工况，接触材料与等效惯量尚待实测标定。
+在 1 ms 步长的名义运行中，组合体在 5.60 s 到达轨面上方悬停区（悬停与闭臂段水平偏差小于 0.10 mm），全空中段合成质心最大跟踪误差仅水平 0.15 mm、竖向 0.10 mm。6.25 s 抱臂开始闭合，7.41 s 双臂对准，13.51 s 双侧同步落轨。缓降段最大下降速度为 0.121 m/s，触轨前降至 0.054 m/s。13.73 s 触发推力卸载，14.73 s 旋翼推力降为零，双轨随后持续支承到 19 s。末帧世界系向上的支承力为左轨 78.19 N、右轨 78.77 N。这组数值对应名义工况，接触材料与等效惯量尚待实测标定。
 
 ## 承载方式
 
@@ -42,6 +42,201 @@
 
 支脚采用轴沿 Z 的平底圆柱碰撞体（避免 capsule 圆端对平底落座的几何失真），径向支架独立建模。顶轨平座、两端导坡与侧向缓冲分开建碰撞体；平座长 200 mm、宽 44 mm、高 12 mm。导坡的角度和位置从当前 CAD 尺寸生成。
 
+## 数学模型与控制方程
+
+本节按代码实际计算顺序给出 [hoist_catch.py](../src/towercatch/rail/hoist_catch.py)、[drone_catch.py](../src/towercatch/rail/drone_catch.py) 与 [filters.py](../src/towercatch/filters.py) 中的数学方程与符号对照。相关文献见 [参考资料与设计依据](../references/SOURCES.md#四旋翼飞控负载携行与空中物理交互)。
+
+### 1. 偏心刚性组合体运动学与合成惯量
+
+在四旋翼接载模型中，质量 $m_d = 4.0\text{ kg}$ 的无人机固连在质量 $m_b = 12.0\text{ kg}$ 的箭体局部坐标 $z_d = 1.12\text{ m}$ 处（`DRONE_Z`），组合体总质量为 $m = m_b + m_d = 16.0\text{ kg}$。组合体质心相对箭体原点的体轴偏置矢量（代码中 `offset`）为：
+
+$$
+\mathbf{r}_{\mathrm{com}} = \begin{bmatrix} 0 & 0 & \dfrac{z_d m_d}{m} \end{bmatrix}^T = \begin{bmatrix} 0 & 0 & 0.28 \end{bmatrix}^T \text{ m}.
+$$
+
+设箭体与无人机各自在自身质心处的主惯量为 $\mathbf{I}_b = \operatorname{diag}(4.05, 4.05, 0.094)\text{ kg}\cdot\text{m}^2$ 与 $\mathbf{I}_d = \operatorname{diag}(0.42, 0.42, 0.78)\text{ kg}\cdot\text{m}^2$。由平行轴定理（$d_b = -0.28\text{ m}$，$d_d = z_d - 0.28 = 0.84\text{ m}$），组合体绕合成质心的等效主转动惯量为：
+
+$$
+J_{xx} = J_{yy} = I_{b,xx} + m_b d_b^2 + I_{d,xx} + m_d d_d^2 = 8.2332\text{ kg}\cdot\text{m}^2, \qquad
+J_{zz} = I_{b,zz} + I_{d,zz} = 0.874\text{ kg}\cdot\text{m}^2.
+$$
+
+由于横滚/俯仰惯量约为偏航惯量的 $9.4$ 倍，内环姿态控制在横滚、俯仰通道需采用远大于偏航通道的刚度与阻尼增益。
+
+MuJoCo 中 `booster` 采用 `freejoint`（排在左右抱臂两个铰关节之后），因此 `data.qvel[2:5]` 为箭体原点在**世界系**下的线速度 $\mathbf{v}_b$，`data.qvel[5:8]` 为组合体在**箭体局部系**下的角速度 $\boldsymbol{\omega}$。设 $\mathbf{p}_b$（`data.xpos[booster]`）和 $\mathbf{R} \in \mathrm{SO}(3)$（`data.xmat[booster]`）分别为箭体世界位置与旋转矩阵，真实组合体质心位置为 $\mathbf{p}_{\mathrm{com}} = \mathbf{p}_b + \mathbf{R}\mathbf{r}_{\mathrm{com}}$。因参考轨迹 $\mathbf{p}_{\mathrm{ref}}$ 按竖直姿态（$\mathbf{R} = \mathbf{I}_3$）下的箭体中心定义（对应期望质心 $\mathbf{p}_{\mathrm{ref}} + \mathbf{r}_{\mathrm{com}}$），`flight_control` 构造折算位置 `pos` 与世界系质心速度 `com_velocity`：
+
+$$
+\tilde{\mathbf{p}} = \mathbf{p}_b + \mathbf{R}\mathbf{r}_{\mathrm{com}} - \mathbf{r}_{\mathrm{com}}, \qquad
+\mathbf{v}_{\mathrm{com}} = \mathbf{v}_b + \mathbf{R}(\boldsymbol{\omega} \times \mathbf{r}_{\mathrm{com}}),
+$$
+
+从而保证位置误差 $\mathbf{p}_{\mathrm{ref}} - \tilde{\mathbf{p}} \equiv (\mathbf{p}_{\mathrm{ref}} + \mathbf{r}_{\mathrm{com}}) - \mathbf{p}_{\mathrm{com}}$ 与真实合成质心误差恒等。
+
+### 2. 平滑插值、Minimum-Snap 七次轨迹与状态机门控
+
+两套模型共用归一化参数 $s = \operatorname{clip}(\tau, 0, 1)$。三次 Hermite 平滑函数 `smooth`（首末一阶导为零）用于抱臂闭合、吊绳预载及推力/吊载斜坡卸载：
+
+$$
+\sigma(s) = 3s^2 - 2s^3.
+$$
+
+抱臂参考转角与关节 PD 伺服力矩（左/右臂 $i \in \{L, R\}$）为：
+
+$$
+q_{\mathrm{ref}}(t) = q_{\mathrm{open}} + (q_{\mathrm{closed}} - q_{\mathrm{open}})\,\sigma\!\left(\frac{t - t_{\mathrm{close}}}{T_{\mathrm{close}}}\right), \qquad
+\tau_i = \operatorname{clip}\!\left(1650\,(q_{\mathrm{ref}} - q_i) - 110\,\dot{q}_i,\; -120,\; 120\right)\text{ N}\cdot\text{m},
+$$
+
+其中 $q_{\mathrm{open}} = 0.35\text{ rad}$，$q_{\mathrm{closed}} = 0.002\text{ rad}$，$T_{\mathrm{close}} = 1.15\text{ s}$。
+
+四旋翼三维参考轨迹 `min_snap`（Mellinger & Kumar 2011）采用首末位置、速度、加速度与加加速度（Jerk）均连续的 **Minimum-Snap 七次多项式**（设分段起点 $\mathbf{p}_0$、总位移 $\Delta\mathbf{p}$、分段时长 $T$，$s = \operatorname{clip}((t - t_0)/T, 0, 1)$，两端边界以外高阶导数为零）：
+
+$$
+\begin{aligned}
+\sigma_7(s) &= 35s^4 - 84s^5 + 70s^6 - 20s^7, \qquad
+\mathbf{p}_{\mathrm{ref}}(t) = \mathbf{p}_0 + \sigma_7(s)\,\Delta\mathbf{p}, \\
+\mathbf{v}_{\mathrm{ref}}(t) &= \frac{140s^3(1 - s)^3}{T}\,\Delta\mathbf{p}, \qquad
+\mathbf{a}_{\mathrm{ref}}(t) = \frac{420s^2(1 - s)^2(1 - 2s)}{T^2}\,\Delta\mathbf{p}, \\
+\mathbf{j}_{\mathrm{ref}}(t) &= \frac{840s(1 - s)(1 - 5s + 5s^2)}{T^3}\,\Delta\mathbf{p}, \qquad
+\mathbf{s}_{\mathrm{ref}}(t) = \frac{840(1 - 12s + 30s^2 - 20s^3)}{T^4}\,\Delta\mathbf{p}.
+\end{aligned}
+$$
+
+- **进近悬停段**（$t_{\mathrm{desc}}$ 未触发）：$\mathbf{p}_0 = \mathbf{p}_{\mathrm{start}}$，$\Delta\mathbf{p} = \mathbf{p}_{\mathrm{station}} - \mathbf{p}_{\mathrm{start}}$，$T_{\mathrm{approach}} = 5.6\text{ s}$；
+- **竖直缓降预压段**（$t \ge t_{\mathrm{desc}}$）：$\mathbf{p}_0 = \mathbf{p}_{\mathrm{station}}$，$\Delta\mathbf{p} = (\mathbf{p}_{\mathrm{seat}} - [0, 0, 0.035]^T) - \mathbf{p}_{\mathrm{station}}$，$T_{\mathrm{descent}} = 8.2\text{ s}$（向轨面以下延伸 $35\text{ mm}$ 建立接触预载，峰值下沉速度约 $0.121\text{ m/s}$）。
+
+四旋翼阶段推进由以下闭环门限依次触发：
+
+1. **悬停稳定门限**（触发抱臂闭合时刻 $t_{\mathrm{close}}$）：当 $t \ge 5.6\text{ s}$ 且同时满足 $\|\mathbf{p}_b - \mathbf{p}_{\mathrm{station}}\|_2 < 0.018\text{ m}$、$\|\mathbf{v}_b\|_2 < 0.025\text{ m/s}$、$R_{33} > \cos 1^\circ$ 持续 $0.65\text{ s}$；
+2. **双臂对准门限**（触发竖直缓降时刻 $t_{\mathrm{desc}}$）：$\max_{i \in \{L, R\}} |q_i - q_{\mathrm{closed}}| < 0.003\text{ rad}$；
+3. **双轨落座卸载门限**（触发载荷转移时刻 $t_{\mathrm{trans}}$）：原始支承力与滤波支承力同时满足 $\min(F_{\mathrm{sup},L}, F_{\mathrm{sup},R}) > F_{\mathrm{th}}$ 且 $\min(\hat{F}_{\mathrm{sup},L}, \hat{F}_{\mathrm{sup},R}) > F_{\mathrm{th}}$ 持续 $0.15\text{ s}$（四旋翼工况 $F_{\mathrm{th}} = 2.0\text{ N}$，吊绳工况 $F_{\mathrm{th}} = 4.0\text{ N}$）。
+
+### 3. 含旋翼阻力的微分平坦前馈与 SE(3) 几何跟踪控制
+
+[drone_catch.py](../src/towercatch/rail/drone_catch.py) 依据 **Mellinger (2011) + Faessler (2018) + Lee (2010)** 构建**计及旋翼阻力的微分平坦 $\mathrm{SE}(3)$ 几何控制器**（简称**计阻平坦 $\mathrm{SE}(3)$**），模块组成如下：
+
+1. **平面线性旋翼气动阻力模型（`apply_rotor_drag`）**：
+   设旋翼桨盘面内等效线性阻尼矩阵为 $\mathbf{D} = \operatorname{diag}(d_\perp, d_\perp, 0)$（代码取 `ROTOR_DRAG_COEFF` $d_\perp = 0.18\text{ s}^{-1}$），物理气动阻力沿合成质心施加于 MuJoCo 多体（`mj_applyFT` 作用于 `subtree_com[booster]`）：
+   $$
+   \mathbf{F}_{\mathrm{drag}} = -m\,\mathbf{R}\mathbf{D}\mathbf{R}^T\mathbf{v}_{\mathrm{com}} = -m\,d_\perp\!\left(\mathbf{I}_3 - \mathbf{b}_3\mathbf{b}_3^T\right)\mathbf{v}_{\mathrm{com}},
+   $$
+   其中 $\mathbf{b}_3 = \mathbf{R}\mathbf{e}_3$ 为机体推力轴方向矢量。
+
+2. **含旋翼阻力的微分平坦前馈（`flatness_feedforward` 与 `unit_with_derivs`）**：
+   由参考线速度、加速度、加加速度与加加加速度构造成对矢量（固定期望航向对齐世界 $+X$ 轴 $\mathbf{e}_1 = [1, 0, 0]^T$）：
+   $$
+   \boldsymbol{\xi}_{\mathrm{ref}} = \mathbf{a}_{\mathrm{ref}} + g\mathbf{e}_3 + d_\perp\mathbf{v}_{\mathrm{ref}}, \qquad
+   \dot{\boldsymbol{\xi}}_{\mathrm{ref}} = \mathbf{j}_{\mathrm{ref}} + d_\perp\mathbf{a}_{\mathrm{ref}}, \qquad
+   \ddot{\boldsymbol{\xi}}_{\mathrm{ref}} = \mathbf{s}_{\mathrm{ref}} + d_\perp\mathbf{j}_{\mathrm{ref}}.
+   $$
+   经单位化一、二阶导数算子 `unit_with_derivs` 逐级求导得到正交参考姿态阵 $\mathbf{R}_{d,\mathrm{ff}} = [\mathbf{b}_{1,\mathrm{ff}}\;\mathbf{b}_{2,\mathrm{ff}}\;\mathbf{b}_{3,\mathrm{ff}}]$ 及其一、二阶时间导数，从而解析给出参考体轴角速度 $\boldsymbol{\omega}_d$ 与角加速度 $\dot{\boldsymbol{\omega}}_d$：
+   $$
+   \boldsymbol{\omega}_d = \left(\mathbf{R}_{d,\mathrm{ff}}^T\dot{\mathbf{R}}_{d,\mathrm{ff}}\right)^\vee, \qquad
+   \dot{\boldsymbol{\omega}}_d = \frac{1}{2}\left(\mathbf{R}_{d,\mathrm{ff}}^T\ddot{\mathbf{R}}_{d,\mathrm{ff}} - \ddot{\mathbf{R}}_{d,\mathrm{ff}}^T\mathbf{R}_{d,\mathrm{ff}}\right)^\vee.
+   $$
+
+3. **外环期望推力方向与总推力投影（`flight_control`）**：
+   外环先计算包含加速度前馈、重力补偿与位置/速度反馈的期望比力指令 $\mathbf{a}_{\mathrm{cmd}}$，再叠加上旋翼阻力补偿矢量 $\boldsymbol{\xi}_{\mathrm{des}}$ 决定期望体轴朝向 $\mathbf{b}_{3d}$ 与正交期望姿态 $\mathbf{R}_d$；因 $d_z = 0$ 时体轴方向气动阻力为零，总推力沿实际体轴 $\mathbf{b}_3 = \mathbf{R}\mathbf{e}_3$ 投影中阻力项 $d_\perp\mathbf{b}_3^T\mathbf{v}_{\mathrm{com}}$ 严格消去：
+   $$
+   \mathbf{a}_{\mathrm{cmd}} = \mathbf{a}_{\mathrm{ref}} + g\mathbf{e}_3 + \mathbf{K}_p(\mathbf{p}_{\mathrm{ref}} - \tilde{\mathbf{p}}) + \mathbf{K}_v(\mathbf{v}_{\mathrm{ref}} - \mathbf{v}_{\mathrm{com}}), \qquad
+   \boldsymbol{\xi}_{\mathrm{des}} = \mathbf{a}_{\mathrm{cmd}} + d_\perp\mathbf{v}_{\mathrm{com}},
+   $$
+   $$
+   \mathbf{b}_{3d} = \frac{\boldsymbol{\xi}_{\mathrm{des}}}{\|\boldsymbol{\xi}_{\mathrm{des}}\|_2}, \qquad
+   \mathbf{b}_{2d} = \frac{\mathbf{b}_{3d} \times \mathbf{e}_1}{\|\mathbf{b}_{3d} \times \mathbf{e}_1\|_2}, \qquad
+   \mathbf{R}_d = \begin{bmatrix} \mathbf{b}_{2d}\times\mathbf{b}_{3d} & \mathbf{b}_{2d} & \mathbf{b}_{3d} \end{bmatrix}, \qquad
+   f = m\,\mathbf{a}_{\mathrm{cmd}}^T (\mathbf{R}\mathbf{e}_3),
+   $$
+   其中 $\mathbf{K}_p = \operatorname{diag}(4.0, 4.0, 14.0)\text{ s}^{-2}$，$\mathbf{K}_v = \operatorname{diag}(3.8, 3.8, 6.0)\text{ s}^{-1}$。
+
+4. **完整 $\mathrm{SO}(3)$ 几何姿态误差与复合惯量前馈**：
+   采用 Lee (2010) 标准几何误差与陀螺/期望角加速度全前馈律：
+   $$
+   \mathbf{e}_R = \frac{1}{2}\left(\mathbf{R}_d^T\mathbf{R} - \mathbf{R}^T\mathbf{R}_d\right)^\vee, \qquad
+   \mathbf{e}_\omega = \boldsymbol{\omega} - \mathbf{R}^T\mathbf{R}_d\boldsymbol{\omega}_d,
+   $$
+   $$
+   \mathbf{M}_b = -\mathbf{K}_R \mathbf{e}_R - \mathbf{K}_\omega \mathbf{e}_\omega + \boldsymbol{\omega} \times (\mathbf{J}_{\mathrm{com}}\boldsymbol{\omega}) - \mathbf{J}_{\mathrm{com}}\!\left(\hat{\boldsymbol{\omega}}\mathbf{R}^T\mathbf{R}_d\boldsymbol{\omega}_d - \mathbf{R}^T\mathbf{R}_d\dot{\boldsymbol{\omega}}_d\right),
+   $$
+   其中算子 $(\cdot)^\vee : \mathfrak{so}(3) \to \mathbb{R}^3$ 将反对称矩阵 $\mathbf{S}$ 映射为 $[S_{32}, S_{13}, S_{21}]^T$，$\mathbf{J}_{\mathrm{com}} = \operatorname{diag}(8.2332, 8.2332, 0.874)\text{ kg}\cdot\text{m}^2$，$\mathbf{K}_R = \operatorname{diag}(500, 500, 12)\text{ N}\cdot\text{m/rad}$，$\mathbf{K}_\omega = \operatorname{diag}(100, 100, 4)\text{ N}\cdot\text{m}\cdot\text{s/rad}$。
+
+5. **四旋翼推力混控分配（`MIXER_INV`）**：
+   四具旋翼对称布置在 $(x_k, y_k) \in \{(\pm 0.52, \pm 0.52)\}\text{ m}$，偏航反扭矩等效臂长 $c_k = (-1)^{k-1}\times 0.018\text{ m}$。由于单桨推力 $u_k$ 沿体轴 $+\mathbf{b}_3$，其相对合成质心的竖向高度差在叉乘 $\mathbf{r}_k \times (u_k\mathbf{e}_3)$ 中严格消去，故总推力与三轴体力矩满足线性混控关系：
+   $$
+   \begin{bmatrix} f \\ M_{b,x} \\ M_{b,y} \\ M_{b,z} \end{bmatrix}
+   =
+   \underbrace{
+   \begin{bmatrix}
+   1 & 1 & 1 & 1 \\
+   y_1 & y_2 & y_3 & y_4 \\
+   -x_1 & -x_2 & -x_3 & -x_4 \\
+   c_1 & c_2 & c_3 & c_4
+   \end{bmatrix}
+   }_{\mathbf{M}}
+   \begin{bmatrix} u_1 \\ u_2 \\ u_3 \\ u_4 \end{bmatrix}, \qquad
+   \mathbf{u} = \operatorname{clip}\!\left(\mathbf{M}^{-1}\begin{bmatrix} f \\ \mathbf{M}_b \end{bmatrix},\; 0,\; 65\text{ N}\right).
+   $$
+
+下表对比了当前已落地的计阻平坦 $\mathrm{SE}(3)$ 控制器与后续面向实机台架的扩展方向：
+
+| 模块项 | 当前计阻平坦 $\mathrm{SE}(3)$ 控制器 | 后续实机拓展方向 |
+| --- | --- | --- |
+| 轨迹与平坦前馈 | 七次 Minimum-Snap 轨迹 + 含平面线性旋翼阻力的解析 $(\mathbf{R}_{d,\mathrm{ff}}, \boldsymbol{\omega}_d, \dot{\boldsymbol{\omega}}_d)$（Mellinger 2011, Faessler 2018） | 多航点样条优化 + 含偏航轨迹与风速预览的自适应前馈 |
+| 姿态与惯性控制 | $\mathbf{e}_R$、$\mathbf{e}_\omega$ 反馈 + 陀螺耦合 + 复合惯量 $\mathbf{J}_{\mathrm{com}}$ 角加速度前馈（Lee 2010） | 在线辨识未知质量/质心偏差与几何自适应补偿（Goodarzi 2015） |
+| 执行器与抗风扰 | 理想瞬时推力执行器 + 确定性平面旋翼阻力 $d_\perp = 0.18\text{ s}^{-1}$ | 电机一阶转速延迟 + 阵风 INDI / $\mathcal{L}_1$-NMPC 推力饱和约束控制（Tal 2021, Hanover 2022） |
+| 触轨卸载控制 | 轨面支承力达阈值后按预设 $\sigma(\cdot)$ 开环衰减推力 | 机载动量外力螺旋观测 + 无源接触阻抗闭环卸载（Tomić 2017, Yüksel 2019） |
+
+### 4. 接触力坐标变换与平滑载荷转移
+
+在 `contact_loads`（[hoist_catch.py](../src/towercatch/rail/hoist_catch.py)）中，`mj_contactForce` 返回第 $i$ 个接触点在接触局部系 $\mathbf{C}_i = [\mathbf{n}_i^T;\, \mathbf{t}_{1,i}^T;\, \mathbf{t}_{2,i}^T] \in \mathrm{SO}(3)$ 下由 `geom1` 指向 `geom2` 的三维力 $\mathbf{f}_{c,i} = [f_{n,i}, f_{t1,i}, f_{t2,i}]^T$。定义方向号 $s_i = +1$（若 `geom2` 为支脚）或 $-1$（若 `geom1` 为支脚），单侧轨道（含平座与两端导坡接触集合 $\mathcal{C}_k$，$k \in \{L, R\}$）施加在支脚上的世界系合力、摩擦力与局部轨系投影分别为：
+
+$$
+\mathbf{F}_{w,k} = \sum_{i \in \mathcal{C}_k} s_i \mathbf{C}_i^T \mathbf{f}_{c,i}, \qquad
+\mathbf{F}_{w,\mathrm{fric},k} = \sum_{i \in \mathcal{C}_k} s_i \begin{bmatrix} \mathbf{t}_{1,i} & \mathbf{t}_{2,i} \end{bmatrix} \begin{bmatrix} f_{t1,i} \\ f_{t2,i} \end{bmatrix},
+$$
+
+$$
+F_{\mathrm{sup},k} = \mathbf{e}_3^T \mathbf{F}_{w,k}, \qquad
+\mathbf{F}_{\mathrm{rail},k} = \mathbf{R}_{\mathrm{site},k}^T \mathbf{F}_{w,k}, \qquad
+\mathbf{F}_{\mathrm{rail,fric},k} = \mathbf{R}_{\mathrm{site},k}^T \mathbf{F}_{w,\mathrm{fric},k},
+$$
+
+其中 $\mathbf{R}_{\mathrm{site},k}$ 为 `rail_frame_left` 或 `rail_frame_right` 的世界旋转矩阵。
+
+载荷转移阶段（`transfer`）均采用 $\sigma(\cdot)$ 平滑过渡至零：
+- **吊绳接载模型**（设距落座高度差 $\Delta z = z_b - z_{\mathrm{seat}}$，箭体重力 $W_b = m_b g = 117.72\text{ N}$）：接触前最后 $30\text{ mm}$ 内先留出 $18\%$ 重力预载，触发 $t_{\mathrm{trans}}$ 后在 $0.9\text{ s}$ 内卸载完毕：
+  $$
+  T_{\mathrm{hoist}}(t) =
+  \begin{cases}
+  W_b\left[1 - 0.18\,\sigma\!\left(\dfrac{0.03 - \Delta z}{0.03}\right)\right], & t < t_{\mathrm{trans}}, \\[8pt]
+  0.82\,W_b\left[1 - \sigma\!\left(\dfrac{t - t_{\mathrm{trans}}}{0.9}\right)\right], & t \ge t_{\mathrm{trans}}.
+  \end{cases}
+  $$
+- **四旋翼接载模型**：记录触发时刻的四旋翼指令 $\mathbf{u}_{\mathrm{rel}} = \mathbf{u}(t_{\mathrm{trans}}^-)$，在 $T_{\mathrm{trans}} = 1.0\text{ s}$ 内同步归零：
+  $$
+  \mathbf{u}(t) = \mathbf{u}_{\mathrm{rel}}\left[1 - \sigma\!\left(\frac{t - t_{\mathrm{trans}}}{T_{\mathrm{trans}}}\right)\right], \qquad t \ge t_{\mathrm{trans}}.
+  $$
+
+### 5. 因果 One Euro 力滤波
+
+`OneEuroFilter`（[filters.py](../src/towercatch/filters.py)，默认参数见 [baseline.yaml](../configs/baseline.yaml)：$f_{c,\min} = 8.0\text{ Hz}$，$f_{c,\max} = 60.0\text{ Hz}$，$f_{c,d} = 10.0\text{ Hz}$，$\beta = 4.0\text{ Hz/(N/s)}$）对左右支承力独立执行因果三点中值去毛刺与速率自适应一阶低通：
+
+$$
+x_n = \operatorname{median}(F_n, F_{n-1}, F_{n-2}), \qquad
+\alpha(f_c, \Delta t) = 1 - \exp(-2\pi f_c \Delta t),
+$$
+
+$$
+\hat{\dot{x}}_n = \hat{\dot{x}}_{n-1} + \alpha(f_{c,d}, \Delta t)\!\left(\frac{x_n - \hat{F}_{n-1}}{\Delta t} - \hat{\dot{x}}_{n-1}\right),
+$$
+
+$$
+f_{c,n} = \operatorname{clip}\!\left(f_{c,\min} + \beta |\hat{\dot{x}}_n|,\; f_{c,\min},\; f_{c,\max}\right), \qquad
+\hat{F}_n = \hat{F}_{n-1} + \alpha(f_{c,n}, \Delta t)\,(x_n - \hat{F}_{n-1}).
+$$
+
+冲击期间 $|\hat{\dot{x}}_n|$ 增大，截止频率上调以降低相位滞后；稳态保持期间 $|\hat{\dot{x}}_n| \to 0$，截止频率回落至 $f_{c,\min}$ 抑制高频数值抖动。
+
 ## 已落地的支脚落座摘要指标（`summary.json`）
 
 `compute_seating_metrics`（定义于 [hoist_catch.py](../src/towercatch/rail/hoist_catch.py)）在吊绳接载与四旋翼接载仿真结束时统一写入以下 7 项落座摘要指标，并在 `tests/test_cad_capture.py` 与 `tests/test_drone_capture.py` 中对名义对称工况完成回归验证：
@@ -53,5 +248,59 @@
 | `rail_vertical_force_peak_left` / `rail_vertical_force_peak_right` | 全程原始轨面竖向反力峰值（N） |
 | `rocket_max_roll_tilt_deg` | 从任一侧首次接触至仿真结束，箭体绕世界 +X 轴的最大横滚倾角（°） |
 | `final_load_on_rails_fraction` | 保持窗口内左右轨平均总支承力与系统总重力 $mg$ 之比 |
+
+设箭体单位四元数为 $\mathbf{q} = (q_w, q_x, q_y, q_z)$（对应体轴 $+Z$ 在世界系下的方向余弦 $\mathbf{R}\mathbf{e}_3 = [2(q_x q_z + q_w q_y),\, 2(q_y q_z - q_w q_x),\, 1 - 2(q_x^2 + q_y^2)]^T$），上表横滚倾角与四旋翼摘要中的空间总倾角 `unpowered_max_tilt_deg` 分别按以下两式解算：
+
+$$
+\theta_{\mathrm{roll}} = \operatorname{atan2}\!\left(\left|2(q_w q_x - q_y q_z)\right|,\; 1 - 2(q_x^2 + q_y^2)\right), \qquad
+\theta_{\mathrm{tilt}} = \arccos\!\left(\operatorname{clip}\!\left(1 - 2(q_x^2 + q_y^2),\; -1,\; 1\right)\right).
+$$
+
+## 独立无塔架飞控评测套件（`flight` 模块）
+
+为剥离塔架抱臂与落轨碰撞耦合、单独评测飞行器控制律的前馈补偿能力与抗扰鲁棒性，项目飞控核心逻辑已抽离为独立子包 [`src/towercatch/flight/`](../src/towercatch/flight/__init__.py)（含动力学/混控 [dynamics.py](../src/towercatch/flight/dynamics.py)、光滑轨迹 [trajectories.py](../src/towercatch/flight/trajectories.py)、$\mathrm{SE}(3)$ 几何控制器与外扰补偿器 [controller.py](../src/towercatch/flight/controller.py)、7 工况评测套件 [benchmark.py](../src/towercatch/flight/benchmark.py) 与 `maniplot` 双独立对比绘图 [plot.py](../src/towercatch/flight/plot.py)）；主线 [drone_catch.py](../src/towercatch/rail/drone_catch.py) 直接复用同一套飞控与动力学实现。
+
+### 抗风与质量失配补偿律（`DisturbanceCompensator`）
+
+除名义**计阻平坦 $\mathrm{SE}(3)$** 控制律外，[controller.py](../src/towercatch/flight/controller.py) 在外环 $\mathbf{a}_{\mathrm{cmd}}$ 与内环 $\mathbf{M}_b$ 上分别叠加在线估计的集总外扰力 $-\hat{\mathbf{d}}_f / m_{\mathrm{nom}}$ 与扰动力矩 $-\hat{\mathbf{d}}_M$，提供两种受扰补偿模式：
+
+- **几何自适应 $\mathrm{SE}(3)$**（Goodarzi et al. 2015）：沿位置/速度与姿态/角速度复合滑模误差更新自适应估计量（参数 $\boldsymbol{\gamma}_f = [28, 28, 65]^T$、$\boldsymbol{\gamma}_M = [35, 35, 6]^T$、$c_p = 1.2$、$c_R = 1.5$）：
+  $$
+  \dot{\hat{\mathbf{d}}}_f = \boldsymbol{\gamma}_f \odot \left(\mathbf{e}_v + c_p \mathbf{e}_p\right), \qquad
+  \dot{\hat{\mathbf{d}}}_M = \boldsymbol{\gamma}_M \odot \left(\mathbf{e}_\omega + c_R \mathbf{e}_R\right),
+  $$
+  其中 $\mathbf{e}_p = \tilde{\mathbf{p}} - \mathbf{p}_{\mathrm{ref}}$，$\mathbf{e}_v = \mathbf{v}_{\mathrm{com}} - \mathbf{v}_{\mathrm{ref}}$，并对 $(\hat{\mathbf{d}}_f, \hat{\mathbf{d}}_M)$ 分别施加 $[-45, 45]\text{ N}$ 与 $[-25, 25]\text{ N}\cdot\text{m}$ 限幅防积分饱和。
+- **动量扰动观测 $\mathrm{SE}(3)$（Momentum DOB）**（Tomić et al. 2017）：由上一拍限幅后的实际总推力 $f_{\mathrm{act}}$、体力矩 $\mathbf{M}_{\mathrm{act}}$ 与名义动力学模型驱动一阶动量残差观测器（截止频率 $\omega_{of} = 12\text{ rad/s}$、$\omega_{oM} = 18\text{ rad/s}$）：
+  $$
+  \hat{\mathbf{d}}_f = \omega_{of}\!\left(m_{\mathrm{nom}}\mathbf{v}_{\mathrm{com}} - \int_0^t\!\left(f_{\mathrm{act}}\mathbf{b}_3 - m_{\mathrm{nom}}g\mathbf{e}_3 + \mathbf{F}_{\mathrm{drag,nom}} + \hat{\mathbf{d}}_f\right)\mathrm{d}\tau\right),
+  $$
+  $$
+  \hat{\mathbf{d}}_M = \omega_{oM}\!\left(\mathbf{J}_{\mathrm{nom}}\boldsymbol{\omega} - \int_0^t\!\left(\mathbf{M}_{\mathrm{act}} - \boldsymbol{\omega}\times(\mathbf{J}_{\mathrm{nom}}\boldsymbol{\omega}) + \hat{\mathbf{d}}_M\right)\mathrm{d}\tau\right).
+  $$
+
+### 双环境对照评测结果（`dt = 0.001 s`）
+
+运行 `uv run towercatch drone-bench`（或 `uv run python scripts/run_drone_benchmarks.py`）在 `outputs/drone_benchmarks/` 下生成 `summary.md`、`summary.csv`、`summary.json` 以及两张控制变量的独立对比图：**名义消融图 `nominal_ablation.png/.pdf`** 与 **受扰鲁棒图 `disturbed_robustness.png/.pdf`**。
+
+#### 1. 名义无扰环境消融评测（`nominal_ablation.png/.pdf`）
+
+| 工况 | 说明 | 位置 RMSE (mm) | 稳态 RMSE (mm) | 最大位置误差 (mm) | 终值误差 (mm) | 最大姿态误差 (°) | 峰值单桨推力 (N) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Case_1_Nominal_QuasiStatic` | 名义三维 8 字：准静态 $\mathrm{SE}(3)$ 基线（无微分平坦与阻力前馈） | 38.92 | 43.34 | 114.85 | 5.91 | 6.984 | 46.19 |
+| `Case_2_Nominal_FlatSE3` | 名义三维 8 字：无阻平坦 $\mathrm{SE}(3)$（开启微分平坦前馈，关闭阻力补偿） | 23.90 | 26.64 | 55.75 | 1.65 | 0.677 | 44.60 |
+| `Case_3_Nominal_DragFlatSE3` | 名义三维 8 字：计阻平坦 $\mathrm{SE}(3)$（计及旋翼阻力的微分平坦 $\mathrm{SE}(3)$） | 0.29 | 0.33 | 0.71 | 0.03 | 0.002 | 44.90 |
+| `Case_4_Nominal_ApproachHover` | 名义斜向进近急停悬停（5.6 s Minimum-Snap + 2.4 s 悬停保位） | 0.10 | 0.11 | 0.17 | 0.00 | 0.000 | 41.44 |
+
+#### 2. 受扰失配环境鲁棒对比（`disturbed_robustness.png/.pdf`）
+
+同一受扰场景注入箭体质量 $+15\%$ 失配（真实箭体 `13.8 kg`、控制器仍按名义 `12.0 kg` 建模，竖向恒定未知载荷 $-17.66\text{ N}$）与连续时变横风螺旋力：
+
+| 工况 | 说明 | 位置 RMSE (mm) | 稳态 RMSE (mm) | 最大位置误差 (mm) | 终值误差 (mm) | 最大姿态误差 (°) | 峰值单桨推力 (N) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Case_5_Disturbed_DragFlatSE3` | 受扰三维 8 字：名义计阻平坦 $\mathrm{SE}(3)$（无抗扰补偿） | 98.64 | 99.95 | 119.37 | 107.47 | 1.006 | 52.60 |
+| `Case_6_Disturbed_AdaptiveSE3` | 受扰三维 8 字：几何自适应 $\mathrm{SE}(3)$（Goodarzi 2015） | 39.86 | 33.32 | 85.16 | 26.19 | 1.096 | 52.89 |
+| `Case_7_Disturbed_DOB_SE3` | 受扰三维 8 字：动量扰动观测 $\mathrm{SE}(3)$（Tomić 2017） | 9.85 | 8.77 | 26.68 | 6.56 | 1.466 | 52.30 |
+
+结果清晰显示：名义无扰下**计阻平坦 $\mathrm{SE}(3)$**将连续三维 8 字误差从 `38.92 mm` 降至 `0.29 mm`；在风扰与 `+15%` 质量失配下，无补偿名义控制器因缺乏积分作用存在 `98.64 mm` 稳态静差，**几何自适应 $\mathrm{SE}(3)$** 可逐渐收敛至 `26.19 mm` 终值误差，而**动量扰动观测 $\mathrm{SE}(3)$** 在约 `0.35 s` 内即准确辨识出 `-17.66 N` 失配重力并实时前馈抵消时变横风，将全程 RMSE 压缩至 `9.85 mm`（终值 `6.56 mm`）。
 
 非名义偏差工况与后续待验证计划见 [04 接触流程风险与验证路线图](04_validation_roadmap.md)。

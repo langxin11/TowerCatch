@@ -1,6 +1,6 @@
 # 05 物理理论推导与缩比理论
 
-本文记录早期壳体夹持基线（已归档于 [legacy_shell_clamp/](legacy_shell_clamp/README.md)）的近似动力学与缩比计算。公式需结合各节假设使用；当前 [CAD 装配](02_cad_assembly.md) 中的接头与轨面结构、薄壳变形和实际缓冲材料尚未包含在这些近似中。
+本文记录早期壳体夹持基线（已归档于 [legacy_shell_clamp/](legacy_shell_clamp/README.md)）的近似动力学与缩比计算；当前主力支脚落轨、四旋翼 $\mathrm{SE}(3)$ 控制与接触力变换方程见 [03 支脚落轨与四旋翼接载动力学模型](03_rail_and_drone_dynamics.md#数学模型与控制方程)。公式需结合各节假设使用；当前 [CAD 装配](02_cad_assembly.md) 中的接头与轨面结构、薄壳变形和实际缓冲材料尚未包含在这些近似中。
 
 ---
 

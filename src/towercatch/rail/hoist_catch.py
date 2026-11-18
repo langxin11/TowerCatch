@@ -12,7 +12,7 @@ import pandas as pd
 
 from ..config import load_config
 from ..filters import OneEuroFilter
-from ..modules import SceneAssemblyConfig, compose_sim_spec
+from ..modules import SceneAssemblyConfig, compose_sim_spec, enrich_scene_xml
 from . import geometry as cad
 from .geometry import MM, SIDES
 
@@ -37,7 +37,7 @@ def elem(parent: ET.Element, tag: str, **attrs: str) -> ET.Element:
     return ET.SubElement(parent, tag, attrs)
 
 
-def make_model(dt: float = DT) -> str:
+def make_model(dt: float = DT, *, xml_dir: Path | None = None, glb_path: Path | None = None) -> str:
     """Use millimetre CAD dimensions for geometry, SI for MuJoCo dynamics via MjSpec modules."""
     start = (cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM + START_GAP)
     cfg = SceneAssemblyConfig(
@@ -48,7 +48,18 @@ def make_model(dt: float = DT) -> str:
         start_pos=start,
         model_name="CAD nominal catch",
     )
-    return compose_sim_spec(cfg).to_xml()
+    xml_str = compose_sim_spec(cfg).to_xml()
+    if xml_dir is None:
+        return xml_str
+    return enrich_scene_xml(
+        xml_str,
+        xml_dir=xml_dir,
+        glb_path=glb_path,
+        keyframes=[
+            ("seated", [CLOSED, CLOSED, cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM, 1, 0, 0, 0]),
+            ("approach", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *start, 1, 0, 0, 0]),
+        ],
+    )
 
 
 def smooth(value):
@@ -125,7 +136,7 @@ def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
     out_dir = Path(out_dir)
     out_dir.mkdir(exist_ok=True, parents=True)
     xml_path = out_dir / "catch.xml"
-    xml_path.write_text(make_model(dt), encoding="utf-8")
+    xml_path.write_text(make_model(dt, xml_dir=out_dir), encoding="utf-8")
     m = mujoco.MjModel.from_xml_path(str(xml_path))
     d = mujoco.MjData(m)
     booster = m.body("booster").id

@@ -12,6 +12,7 @@ from pathlib import Path
 import struct
 
 import numpy as np
+from PIL import Image
 from scipy.spatial.transform import Rotation
 
 
@@ -47,6 +48,20 @@ def export_demo_meshes(glb: Path, directory: Path) -> list[dict]:
     if not glb.exists():
         raise FileNotFoundError(f"{glb} is missing. Generate the CAD assembly with cad/assembly.py.")
     raw = glb.read_bytes()
+    sha256 = hashlib.sha256(raw).hexdigest()
+    source = directory / "source.json"
+    if source.is_file():
+        try:
+            cached = json.loads(source.read_text(encoding="utf-8"))
+            if cached["sha256"] == sha256 and isinstance(cached["meshes"], list):
+                meshes = [
+                    {"body": entry["body"], "file": str(directory / entry["file"]), "rgb": entry["rgb"]}
+                    for entry in cached["meshes"]
+                ]
+                if all(Path(mesh["file"]).is_file() for mesh in meshes):
+                    return meshes
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # Rebuild caches with missing or malformed metadata.
     if struct.unpack_from("<4sII", raw) != (b"glTF", 2, len(raw)):
         raise ValueError(f"Expected a glTF 2.0 binary CAD assembly: {glb}")
     metadata_size, kind = struct.unpack_from("<I4s", raw, 12)
@@ -105,16 +120,48 @@ def export_demo_meshes(glb: Path, directory: Path) -> list[dict]:
             linear = np.array(color)
             srgb = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
             meshes.append({"body": body, "file": str(path), "rgb": srgb.tolist()})
-    (directory / "source.json").write_text(
+    source.write_text(
         json.dumps(
             {
                 "source": glb.name,
-                "sha256": hashlib.sha256(raw).hexdigest(),
+                "sha256": sha256,
                 "mesh_count": len(meshes),
                 "frames": "TowerCatch CAD, metres, Z up, moving modules in body-local coordinates",
+                "meshes": [
+                    {"body": mesh["body"], "file": Path(mesh["file"]).name, "rgb": mesh["rgb"]}
+                    for mesh in meshes
+                ],
             },
             indent=2,
         ),
         encoding="utf-8",
     )
     return meshes
+
+
+def write_concrete_apron_png(path: Path) -> Path:
+    """Write a tileable concrete apron with mineral aggregate and expansion joints."""
+    rng = np.random.default_rng(37)
+    size = 512
+    coarse = rng.normal(0, 5, (16, 16))
+    cells, fraction = np.divmod(np.arange(size), size // len(coarse))
+    t = fraction / (size // len(coarse))
+    blend = t**2 * (3 - 2 * t)
+    next_cells = (cells + 1) % len(coarse)
+    rows = (1 - blend[:, None]) * coarse[cells] + blend[:, None] * coarse[next_cells]
+    mottling = (1 - blend) * rows[:, cells] + blend * rows[:, next_cells]
+
+    grain = rng.normal(0, 2.2, (size, size))
+    aggregate = rng.random((size, size))
+    grain[aggregate < 0.045] -= 19  # Dark basalt
+    grain[aggregate > 0.965] += 17  # Pale quartz
+
+    seam = np.zeros(size)
+    seam[[0, 1, 2, 255, 256, 257]] = -22
+    seam[[3, 254, 258, 511]] = 8
+    joints = np.where((seam[:, None] < 0) | (seam < 0), -22, np.maximum(seam[:, None], seam))
+    pixels = np.array([148, 152, 154]) + (mottling + grain + joints)[..., None]
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.uint8(np.clip(pixels, 0, 255))).save(path, format="PNG")
+    return path

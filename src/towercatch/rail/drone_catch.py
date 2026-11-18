@@ -11,7 +11,7 @@ import pandas as pd
 
 from ..config import load_config
 from ..filters import OneEuroFilter
-from ..modules import SceneAssemblyConfig, compose_sim_spec
+from ..modules import SceneAssemblyConfig, compose_sim_spec, enrich_scene_xml
 from ..flight import (
     DISK_RADIUS,
     DRONE_MASS,
@@ -102,7 +102,7 @@ CONTACT_COLS = [
 ]
 
 
-def make_drone_model(dt: float = DT) -> str:
+def make_drone_model(dt: float = DT, *, xml_dir: Path | None = None, glb_path: Path | None = None) -> str:
     """Compose the tower + booster + quadrotor capture scene via modular MjSpec."""
     cfg = SceneAssemblyConfig(
         dt=dt,
@@ -112,7 +112,19 @@ def make_drone_model(dt: float = DT) -> str:
         start_pos=tuple(START.tolist()),
         model_name="Quadrotor CAD catch",
     )
-    return compose_sim_spec(cfg).to_xml()
+    xml_str = compose_sim_spec(cfg).to_xml()
+    if xml_dir is None:
+        return xml_str
+    return enrich_scene_xml(
+        xml_str,
+        xml_dir=xml_dir,
+        glb_path=glb_path,
+        keyframes=[
+            ("seated", [CLOSED, CLOSED, *SEAT, 1, 0, 0, 0]),
+            ("hover", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *STATION, 1, 0, 0, 0]),
+            ("approach", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *START, 1, 0, 0, 0]),
+        ],
+    )
 
 
 def reference(t: float, descent_at: float | None):
@@ -131,7 +143,7 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     xml = out_dir / "catch.xml"
-    xml.write_text(make_drone_model(dt), encoding="utf-8")
+    xml.write_text(make_drone_model(dt, xml_dir=out_dir), encoding="utf-8")
     model = mujoco.MjModel.from_xml_path(str(xml))
     data = mujoco.MjData(model)
     booster = model.body("booster").id

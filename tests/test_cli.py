@@ -21,14 +21,15 @@ def test_view_model_builds_studio_and_classic_commands():
 
     xml_path = Path("demo.xml")
     studio = view_model.build_viewer_command(xml_path, backend="studio", gfx="web", port=8080)
-    assert studio[-5:] == ["demo.xml", "--gfx", "web", "--port", "8080"]
-    launcher = studio[:-5]
+    assert studio[-7:] == ["demo.xml", "--gfx", "web", "--port", "8080", "--hot_reload", "model"]
+    launcher = studio[:-7]
     assert launcher == ["uv", "run", "mujoco-studio"] or (
         len(launcher) == 1 and Path(launcher[0]).stem == "mujoco-studio"
     )
     assert view_model.build_viewer_command(xml_path, backend="classic") == [
         sys.executable, "-m", "mujoco.viewer", "--mjcf", "demo.xml"
     ]
+    assert view_model.build_viewer_command(xml_path, hot_reload="") == [*launcher, "demo.xml"]
 
 
 def test_view_model_help():
@@ -38,6 +39,7 @@ def test_view_model_help():
     assert "--backend" in result.stdout
     assert "--gfx" in result.stdout
     assert "--port" in result.stdout
+    assert "--hot-reload" in result.stdout
 
 
 def test_offscreen_scenes_keep_headlights_active():

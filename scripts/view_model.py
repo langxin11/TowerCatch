@@ -21,6 +21,7 @@ def build_viewer_command(
     backend: str = "studio",
     gfx: str | None = None,
     port: int | None = None,
+    hot_reload: str = "model",
 ) -> list[str]:
     if backend == "classic":
         return [sys.executable, "-m", "mujoco.viewer", "--mjcf", str(xml_path)]
@@ -42,6 +43,8 @@ def build_viewer_command(
         command.extend(["--gfx", gfx])
     if port is not None:
         command.extend(["--port", str(port)])
+    if hot_reload:
+        command.extend(["--hot_reload", hot_reload])
     return command
 
 
@@ -73,6 +76,7 @@ def main() -> int:
         help="可选的 Studio 图形后端，web 用于浏览器串流",
     )
     parser.add_argument("--port", type=int, default=None, help="Studio Web Viewer 的可选端口")
+    parser.add_argument("--hot-reload", default="model", help="Studio 热重载模式，传入空字符串关闭")
     args = parser.parse_args()
 
     xml_path = Path(args.mjcf).resolve()
@@ -86,7 +90,9 @@ def main() -> int:
     print(f"关键帧    {args.keyframe}", flush=True)
 
     return subprocess.run(
-        build_viewer_command(xml_path, backend=args.backend, gfx=args.gfx, port=args.port)
+        build_viewer_command(
+            xml_path, backend=args.backend, gfx=args.gfx, port=args.port, hot_reload=args.hot_reload
+        )
     ).returncode
 
 

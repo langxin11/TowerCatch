@@ -11,34 +11,58 @@
   -->
   <compiler angle="radian" autolimits="true"/>
   <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic" iterations="80"/>
-  <visual><global offwidth="1920" offheight="1080"/></visual>
+  <visual>
+    <global offwidth="1920" offheight="1080"/>
+    <quality shadowsize="4096"/>
+    <map haze="0.22" znear="0.005" zfar="40"/>
+    <headlight active="1" ambient="0.28 0.30 0.34" diffuse="0.24 0.24 0.26" specular="0.10 0.10 0.12"/>
+    <rgba haze="0.82 0.88 0.92 1"/>
+  </visual>
   <default>
     <joint damping="1.0" armature="0.02" limited="true"/>
     <geom condim="4" friction="0.8 0.01 0.001" solref="0.01 1" solimp="0.95 0.99 0.001"/>
   </default>
+  <asset>
+    <texture name="skybox" type="skybox" builtin="gradient" rgb1="0.36 0.56 0.75" rgb2="0.86 0.91 0.95"
+             width="512" height="3072"/>
+    <texture name="apron_tex" type="2d" builtin="checker" rgb1="0.54 0.56 0.57" rgb2="0.49 0.51 0.52"
+             mark="edge" markrgb="0.41 0.43 0.45" width="512" height="512"/>
+    <material name="apron" texture="apron_tex" texrepeat="0.8 0.8" texuniform="true"
+              metallic="0.0" roughness="0.86" specular="0.06" shininess="0.08" reflectance="0.02"/>
+    <material name="tower_steel" rgba="0.25 0.3 0.36 1" metallic="0.65" roughness="0.38"
+              specular="0.35" shininess="0.45"/>
+    <material name="arm_blue" rgba="0.25 0.48 0.72 1" metallic="0.40" roughness="0.45"
+              specular="0.35" shininess="0.45"/>
+    <material name="pad_ochre" rgba="0.9 0.55 0.2 1" metallic="0.32" roughness="0.40"
+              specular="0.35" shininess="0.45"/>
+    <material name="rocket_stainless" rgba="0.72 0.75 0.79 1" metallic="0.80" roughness="0.28"
+              specular="0.60" shininess="0.65"/>
+  </asset>
   <worldbody>
     <light pos="0 -2 5" dir="0 0 -1" diffuse="0.8 0.8 0.8"/>
+    <light name="sky_fill" pos="-3.0 3.0 5.5" dir="0.42 -0.46 -0.78" directional="true"
+           castshadow="false" diffuse="0.30 0.36 0.44" specular="0.12 0.14 0.18"/>
     <camera name="overview" pos="3 -4 3" xyaxes="0.8 0.6 0 -0.3 0.4 0.86"/>
-    <geom name="ground" type="plane" size="5 5 0.1" rgba="0.85 0.87 0.9 1"/>
+    <geom name="ground" type="plane" size="0 0 0.1" material="apron"/>
     <body name="tower" pos="0 0 0.9">
-      <geom type="box" size="0.18 0.45 0.9" rgba="0.25 0.3 0.36 1" contype="0" conaffinity="0"/>
+      <geom type="box" size="0.18 0.45 0.9" material="tower_steel" contype="0" conaffinity="0"/>
     </body>
     <body name="arm_left_root" pos="0.18 0.183 1.0">
       <joint name="arm_left_hinge" type="hinge" axis="0 0 1" range="-0.15 0.65"/>
-      <geom name="arm_left_beam" type="capsule" fromto="0 0 0 1.45 0 0" size="0.045" mass="5" rgba="0.25 0.48 0.72 1"/>
-      <geom name="pad_left_collision" type="box" pos="1.08 -0.035 0" size="0.32 0.018 0.07" mass="0.2" rgba="0.9 0.55 0.2 1"/>
+      <geom name="arm_left_beam" type="capsule" fromto="0 0 0 1.45 0 0" size="0.045" mass="5" material="arm_blue"/>
+      <geom name="pad_left_collision" type="box" pos="1.08 -0.035 0" size="0.32 0.018 0.07" mass="0.2" material="pad_ochre"/>
       <site name="pad_left_site" type="box" pos="1.08 -0.035 0" size="0.33 0.025 0.08" rgba="0.9 0.55 0.2 0.2"/>
     </body>
     <body name="arm_right_root" pos="0.18 -0.183 1.0">
       <joint name="arm_right_hinge" type="hinge" axis="0 0 -1" range="-0.15 0.65"/>
-      <geom name="arm_right_beam" type="capsule" fromto="0 0 0 1.45 0 0" size="0.045" mass="5" rgba="0.25 0.48 0.72 1"/>
-      <geom name="pad_right_collision" type="box" pos="1.08 0.035 0" size="0.32 0.018 0.07" mass="0.2" rgba="0.9 0.55 0.2 1"/>
+      <geom name="arm_right_beam" type="capsule" fromto="0 0 0 1.45 0 0" size="0.045" mass="5" material="arm_blue"/>
+      <geom name="pad_right_collision" type="box" pos="1.08 0.035 0" size="0.32 0.018 0.07" mass="0.2" material="pad_ochre"/>
       <site name="pad_right_site" type="box" pos="1.08 0.035 0" size="0.33 0.025 0.08" rgba="0.9 0.55 0.2 0.2"/>
     </body>
     <body name="rocket" pos="1.26 0 1.35">
       <freejoint name="rocket_free"/>
       <inertial pos="0 0 0" mass="12" diaginertia="4.05 4.05 0.094"/>
-      <geom name="rocket_cylinder" type="cylinder" size="0.125 1.0" mass="0" rgba="0.72 0.75 0.79 1"/>
+      <geom name="rocket_cylinder" type="cylinder" size="0.125 1.0" mass="0" material="rocket_stainless"/>
     </body>
   </worldbody>
   <actuator>

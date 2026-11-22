@@ -23,6 +23,7 @@ from .controller import (
     unit_with_derivs,
     vee,
 )
+from .convex_planner import ConvexApproachParams, ConvexApproachTrajectory, plan_convex_approach
 from .dynamics import (
     BOOSTER_INERTIA,
     BOOSTER_MASS,
@@ -64,6 +65,8 @@ __all__ = [
     "BARE_MISMATCH_LOAD_N",
     "BOOSTER_INERTIA",
     "BOOSTER_MASS",
+    "ConvexApproachParams",
+    "ConvexApproachTrajectory",
     "DISK_RADIUS",
     "DRONE_BENCHMARKS",
     "DRONE_INERTIA",
@@ -97,6 +100,7 @@ __all__ = [
     "make_free_flight_model",
     "min_snap",
     "nominal_composite_inertia",
+    "plan_convex_approach",
     "plot_disturbed_robustness",
     "plot_drone_benchmarks",
     "plot_nominal_ablation",

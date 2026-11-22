@@ -76,8 +76,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "drone_demo")
     parser.add_argument("--dt", type=float, choices=(0.0005, 0.001, 0.002), default=DT)
+    parser.add_argument("--planner", choices=("min-snap", "convex"), default="min-snap")
+    parser.add_argument("--max-tilt-deg", type=float, default=12.0)
+    parser.add_argument("--keepout-x", type=float, default=1.18)
     args = parser.parse_args()
-    return 0 if run(args.out, args.dt) else 1
+    return 0 if run(
+        args.out,
+        args.dt,
+        planner=args.planner,
+        max_tilt_deg=args.max_tilt_deg,
+        keepout_x_m=args.keepout_x,
+    ) else 1
 
 
 if __name__ == "__main__":

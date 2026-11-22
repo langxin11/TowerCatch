@@ -172,7 +172,13 @@ def _cmd_cad_sim(args) -> int:
 def _cmd_drone_sim(args) -> int:
     from .rail.drone_catch import run_drone_catch
 
-    return 0 if run_drone_catch(args.out, args.dt) else 1
+    return 0 if run_drone_catch(
+        args.out,
+        args.dt,
+        planner=args.planner,
+        max_tilt_deg=args.max_tilt_deg,
+        keepout_x_m=args.keepout_x,
+    ) else 1
 
 
 def _cmd_drone_bench(args) -> int:
@@ -302,6 +308,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("drone-sim", help="运行四旋翼携一级火箭落轨接载仿真")
     _add_rail_sim_opts(p, root / "outputs" / "drone_demo")
+    p.add_argument("--planner", choices=("min-snap", "convex"), default="min-snap")
+    p.add_argument("--max-tilt-deg", type=float, default=12.0)
+    p.add_argument("--keepout-x", type=float, default=1.18)
     p.set_defaults(func=_cmd_drone_sim)
 
     default_glb = root / "cad" / "exports" / "TowerCatch_parallel.glb"
@@ -382,7 +391,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if exc.name in ("cvxpy", "clarabel"):
             print(
-                f"缺少可选依赖 {exc.name}：请运行 `uv sync --extra fullscale` 安装全尺寸凸优化求解器。",
+                f"缺少可选依赖 {exc.name}：请运行 `uv sync --extra fullscale` "
+                "安装全尺寸或桌面级凸优化制导求解器。",
                 file=sys.stderr,
             )
             return 2

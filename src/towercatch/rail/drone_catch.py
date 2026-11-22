@@ -102,14 +102,21 @@ CONTACT_COLS = [
 ]
 
 
-def make_drone_model(dt: float = DT, *, xml_dir: Path | None = None, glb_path: Path | None = None) -> str:
+def make_drone_model(
+    dt: float = DT,
+    *,
+    xml_dir: Path | None = None,
+    glb_path: Path | None = None,
+    start_pos: np.ndarray | None = None,
+) -> str:
     """Compose the tower + booster + quadrotor capture scene via modular MjSpec."""
+    start_pos = START if start_pos is None else np.asarray(start_pos, dtype=float)
     cfg = SceneAssemblyConfig(
         dt=dt,
         with_tower=True,
         with_quadrotor=True,
         with_booster=True,
-        start_pos=tuple(START.tolist()),
+        start_pos=tuple(start_pos.tolist()),
         model_name="Quadrotor CAD catch",
     )
     xml_str = compose_sim_spec(cfg).to_xml()
@@ -122,14 +129,15 @@ def make_drone_model(dt: float = DT, *, xml_dir: Path | None = None, glb_path: P
         keyframes=[
             ("seated", [CLOSED, CLOSED, *SEAT, 1, 0, 0, 0]),
             ("hover", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *STATION, 1, 0, 0, 0]),
-            ("approach", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *START, 1, 0, 0, 0]),
+            ("approach", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *start_pos, 1, 0, 0, 0]),
         ],
     )
 
 
-def reference(t: float, descent_at: float | None):
+def reference(t: float, descent_at: float | None, *, start_pos: np.ndarray | None = None):
     if descent_at is None:
-        origin, delta = START, STATION - START
+        origin = START if start_pos is None else start_pos
+        delta = STATION - origin
         profile = min_snap(t, APPROACH_DURATION)
     else:
         # Keep lateral position fixed while approaching a small contact preload.
@@ -139,13 +147,42 @@ def reference(t: float, descent_at: float | None):
     return origin + position, velocity, acceleration, jerk, snap
 
 
-def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
+def run_drone_catch(
+    out_dir: Path,
+    dt: float = DT,
+    *,
+    planner: str = "min-snap",
+    max_tilt_deg: float = 12.0,
+    keepout_x_m: float = 1.18,
+    start_offset_m: tuple[float, float, float] | None = None,
+    init_vel_mps: tuple[float, float, float] | None = None,
+) -> bool:
+    if planner not in ("min-snap", "convex"):
+        raise ValueError("planner must be 'min-snap' or 'convex'")
+    start_pos = START.copy() if start_offset_m is None else SEAT + np.asarray(start_offset_m, dtype=float)
+    convex_traj = None
+    if planner == "convex":
+        from ..flight.convex_planner import ConvexApproachParams, plan_convex_approach
+
+        convex_traj = plan_convex_approach(
+            start_pos,
+            STATION,
+            ConvexApproachParams(
+                duration_s=APPROACH_DURATION,
+                max_tilt_deg=max_tilt_deg,
+                keepout_x_m=keepout_x_m,
+            ),
+            start_vel=init_vel_mps,
+        )
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     xml = out_dir / "catch.xml"
-    xml.write_text(make_drone_model(dt, xml_dir=out_dir), encoding="utf-8")
+    xml.write_text(make_drone_model(dt, xml_dir=out_dir, start_pos=start_pos), encoding="utf-8")
     model = mujoco.MjModel.from_xml_path(str(xml))
     data = mujoco.MjData(model)
+    if init_vel_mps is not None:
+        free_dof = int(model.jnt_dofadr[model.joint("free").id])
+        data.qvel[free_dof : free_dof + 3] = np.asarray(init_vel_mps, dtype=float)
     booster = model.body("booster").id
     drone = model.body("drone").id
     mass = float(model.body_subtreemass[booster])
@@ -189,7 +226,10 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
         progress = 0.0 if close_at is None else (t - close_at) / CLOSE_DURATION
         angle = cad.OPEN_ANGLE_RAD + (CLOSED - cad.OPEN_ANGLE_RAD) * smooth(progress)
         data.ctrl[:2] = np.clip(1650 * (angle - data.qpos[:2]) - 110 * data.qvel[:2], -120, 120)
-        target, velocity, acceleration, jerk, snap = reference(t, descent_at)
+        if convex_traj is not None and descent_at is None:
+            target, velocity, acceleration, jerk, snap = convex_traj.eval(t)
+        else:
+            target, velocity, acceleration, jerk, snap = reference(t, descent_at, start_pos=start_pos)
         if transfer_at is None:
             data.ctrl[2:] = flight_control(
                 data,
@@ -319,7 +359,8 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
     )
     summary = dict(
         held=bool(held),
-        trajectory_profile="minimum_snap_7th_order",
+        trajectory_profile="minimum_snap_7th_order" if planner == "min-snap" else "convex_socp_approach",
+        planner_mode=planner,
         controller_prototype="drag_flat_se3",
         rotor_drag_coeff_inv_s=float(ROTOR_DRAG_COEFF),
         composite_inertia_kgm2=[float(x) for x in inertia],
@@ -327,7 +368,7 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
         drone_mass_kg=float(model.body_mass[drone]),
         assembly_mass_kg=float(mass),
         weight_N=float(weight),
-        start_offset_from_seat_m=(START - SEAT).tolist(),
+        start_offset_from_seat_m=(start_pos - SEAT).tolist(),
         hover_height_above_seat_m=float(STATION[2] - SEAT[2]),
         hover_stable_since_s=hover_since,
         arm_close_start_s=close_at,
@@ -361,6 +402,8 @@ def run_drone_catch(out_dir: Path, dt: float = DT) -> bool:
         ground_contact=bool(df.ground_contact.any()),
         mujoco_version=mujoco.__version__,
     )
+    if convex_traj is not None:
+        summary["convex_guidance"] = convex_traj.summary_dict()
     summary.update(compute_seating_metrics(df, weight, HOLD_WINDOW))
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))

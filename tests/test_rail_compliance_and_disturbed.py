@@ -307,3 +307,23 @@ def test_drone_catch_rejects_invalid_compensator_or_lag(tmp_path, kwargs, match)
     with pytest.raises(ValueError, match=match):
         run_drone_catch(tmp_path / "invalid", **kwargs)
     assert not (tmp_path / "invalid").exists()
+
+
+@pytest.mark.solver
+def test_combined_convex_compliant_dob_disturbed_catch(tmp_path):
+    pytest.importorskip("cvxpy")
+    pytest.importorskip("clarabel")
+    held = run_drone_catch(
+        tmp_path,
+        planner="convex",
+        rail_compliance=True,
+        compensator="dob",
+        disturbed=True,
+        motor_tau_s=0.02,
+    )
+    assert held is True
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert summary["held"] is True
+    assert summary["trajectory_profile"] == "convex_socp_approach"
+    assert summary["final_load_on_rails_fraction"] == pytest.approx(1.0, abs=0.01)
+    assert 0.0 < max(summary["rail_steady_stroke_mm"]) <= 25.0

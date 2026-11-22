@@ -155,14 +155,20 @@ def make_drone_model(
     )
 
 
-def reference(t: float, descent_at: float | None, *, start_pos: np.ndarray | None = None):
+def reference(
+    t: float,
+    descent_at: float | None,
+    *,
+    start_pos: np.ndarray | None = None,
+    preload_m: float = 0.035,
+):
     if descent_at is None:
         origin = START if start_pos is None else start_pos
         delta = STATION - origin
         profile = min_snap(t, APPROACH_DURATION)
     else:
         # Keep lateral position fixed while approaching a small contact preload.
-        origin, delta = STATION, SEAT - STATION - [0, 0, 0.035]
+        origin, delta = STATION, SEAT - STATION - [0, 0, preload_m]
         profile = min_snap(t - descent_at, DESCENT_DURATION)
     position, velocity, acceleration, jerk, snap = profile[:, None] * delta
     return origin + position, velocity, acceleration, jerk, snap
@@ -287,7 +293,11 @@ def run_drone_catch(
         if convex_traj is not None and descent_at is None:
             target, velocity, acceleration, jerk, snap = convex_traj.eval(t)
         else:
-            target, velocity, acceleration, jerk, snap = reference(t, descent_at, start_pos=start_pos)
+            # Offset target preload depth by ~7 mm nominal compliant rail sag to preserve seating force.
+            preload_m = 0.042 if rail_compliance else 0.035
+            target, velocity, acceleration, jerk, snap = reference(
+                t, descent_at, start_pos=start_pos, preload_m=preload_m
+            )
         if transfer_at is None:
             # Freeze wrench estimation on contact so rail support is not learned as a disturbance.
             comp_dt = dt if (step > 0 and max(last_force) <= 1.0) else 0.0

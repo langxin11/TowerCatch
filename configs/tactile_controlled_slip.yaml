@@ -1,0 +1,40 @@
+model:
+  mjcf: simulation/mjcf/tactile_slip_bench.xml
+  keyframe: open
+scenario:
+  label: tactile_controlled_slip
+  duration_s: 2.5
+  rocket_init_vel_mps: [0.0, 0.0, -0.35]
+  slip_tolerance_m: 0.045
+  creep_tolerance_mps: 0.002
+hoist:
+  enabled: true
+  transfer_fraction: 1.0
+  ready_force_N: 6.0
+  ready_hold_s: 0.02
+  transfer_time_s: 0.35
+controller:
+  type: controlled_slip
+  kp_Nm_per_rad: 180.0
+  # Dampen re-contact transients while the force reference ramps after initial touch.
+  kd_Nms_per_rad: 16.0
+  lever_arm_m: 0.22
+  torque_limit_Nm: 12.0
+  q_open_rad: 0.06
+  q_final_rad: -0.08
+  start_delay_s: 0.0
+  approach_speed_fast_radps: 1.2
+  approach_speed_slow_radps: 0.2
+  q_slow_rad: 0.01
+  force_target_N: 12.0
+  force_ramp_s: 0.15
+  contact_threshold_N: 0.5
+  admittance: {mass_kg: 0.8, damping_Nsm: 28.0, stiffness_Npm: 0.0, delta_max_m: 0.03}
+  safety: {force_trip_N: 45.0, q_min_rad: -0.20, q_max_rad: 0.55}
+preflight:
+  safety_factor: 1.5
+  min_clearance_mm: 1.0
+  min_open_clearance_mm: 15.0
+  pad_margin_mm: 100.0
+  min_slip_allowance_m: 0.5
+  max_impact_speed_mps: 0.3

@@ -111,13 +111,20 @@ def summarize(df: pd.DataFrame, ctx: SummaryContext) -> dict:
         out["slip_speed_final_mps"] = float(max(0.0, -np.mean(df["rocket_vz"].to_numpy()[-tail:])))
         fn_sum = df["fn_l"].to_numpy() + df["fn_r"].to_numpy()
         ft_sum = df["ft_l"].to_numpy() + df["ft_r"].to_numpy()
+        vz = df["rocket_vz"].to_numpy()[after]
+        out["slip_energy_dissipated_J"] = float(np.sum(ft_sum[after] * np.maximum(0.0, -vz)) * dt)
+        # Suffix all-test: a transient pause followed by renewed slip is not an arrest.
+        slow = np.abs(vz) <= max(ctx.creep_tolerance_mps * 4.0, 0.008)
+        settled = np.logical_and.accumulate(slow[::-1])[::-1]
+        out["arrest_time_after_contact_s"] = _first_time(t[after] - t_both, settled)
         valid = after & (fn_sum > 2 * thr)
         out["friction_utilization_max"] = (
             _f(np.max(ft_sum[valid] / (ctx.mu_eff * fn_sum[valid]))) if valid.any() else None)
     else:
         out.update(force_diff_rms_N=None, slip_max_m=None, slip_final_m=None,
                    slip_speed_max_mps=None, slip_speed_final_mps=None,
-                   friction_utilization_max=None)
+                   friction_utilization_max=None, slip_energy_dissipated_J=None,
+                   arrest_time_after_contact_s=None)
 
     # 触点丢失：首次接触后 touch 低于阈值的累计时间（取两侧较大者）
     lost = 0.0

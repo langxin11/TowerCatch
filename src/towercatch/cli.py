@@ -172,6 +172,7 @@ def _cmd_cad_sim(args) -> int:
         rail_compliance=args.rail_compliance,
         descent_speed_mps=args.descent_speed,
         roll_offset_deg=args.roll_offset_deg,
+        prebrake=args.prebrake,
     ) else 1
 
 
@@ -317,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--rail-compliance", action="store_true")
     p.add_argument("--descent-speed", type=float, default=0.2)
     p.add_argument("--roll-offset-deg", type=float, default=0.0)
+    p.add_argument("--prebrake", action="store_true", help="接触轨道前用缓冲垫摩擦减速")
     p.set_defaults(func=_cmd_cad_sim)
 
     p = sub.add_parser("drone-sim", help="运行四旋翼携一级火箭落轨接载仿真")

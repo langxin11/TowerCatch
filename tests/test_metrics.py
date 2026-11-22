@@ -110,3 +110,36 @@ def test_creeping_rocket_is_not_reported_as_held_even_if_total_slip_is_small():
     assert s["slip_final_m"] < CTX.slip_tolerance_m
     assert s["slip_speed_final_mps"] == pytest.approx(0.01)
     assert s["held_at_end"] is False
+
+
+def test_arrest_metric_ignores_transient_stop_before_final_settling():
+    touch = np.zeros(100)
+    touch[10:] = 60.0
+    vz = np.full(100, -0.1)
+    vz[25:35] = 0.0
+    vz[65:] = -0.001
+    summary = summarize(_frame(n=100, touch_l=touch, touch_r=touch, rocket_vz=vz), CTX)
+    assert summary["arrest_time_after_contact_s"] == pytest.approx((65 - 10) * DT)
+
+
+@pytest.mark.parametrize("final_vz", [-0.1, 0.1])
+def test_arrest_metric_requires_entire_suffix_to_remain_slow(final_vz):
+    vz = np.zeros(100)
+    vz[-1] = final_vz
+    summary = summarize(_frame(n=100, touch_l=60.0, touch_r=60.0, rocket_vz=vz), CTX)
+    assert summary["arrest_time_after_contact_s"] is None
+
+
+@pytest.mark.parametrize("left_touch", [0.0, 60.0])
+def test_no_bilateral_contact_has_no_arrest_or_dissipation_metric(left_touch):
+    summary = summarize(_frame(n=100, touch_l=left_touch, rocket_vz=-0.1, ft_l=20.0), CTX)
+    assert summary["arrest_time_after_contact_s"] is None
+    assert summary["slip_energy_dissipated_J"] is None
+
+
+def test_slip_energy_counts_only_downward_motion_after_bilateral_contact():
+    touch = [0.0, 0.0, 60.0, 60.0, 60.0, 60.0, 60.0]
+    summary = summarize(_frame(
+        n=7, touch_l=touch, touch_r=touch, ft_l=5.0, ft_r=7.0,
+        rocket_vz=[-0.8, -0.8, -0.2, 0.1, 0.0, -0.05, 0.0]), CTX)
+    assert summary["slip_energy_dissipated_J"] == pytest.approx(12.0 * (0.2 + 0.05) * DT)

@@ -154,6 +154,30 @@ def contact_loads(model, data, feet, tracks, rail_sites, ground):
     return world_force[:, 2], rail_force, rail_friction, bool(grounded)
 
 
+def buffer_contact_loads(
+    model, data, shell_geom: int, buffer_geoms: list[int],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return each buffer's normal magnitude and upward friction on the shell (N)."""
+    normal = np.zeros(2)
+    upward_friction = np.zeros(2)
+    for i, contact in enumerate(data.contact):
+        pair = (contact.geom1, contact.geom2)
+        if shell_geom not in pair:
+            continue
+        for k, buffer_geom in enumerate(buffer_geoms):
+            if buffer_geom not in pair:
+                continue
+            wrench = np.zeros(6)
+            mujoco.mj_contactForce(model, data, i, wrench)
+            axes = contact.frame.reshape(3, 3)
+            sign = 1 if contact.geom2 == shell_geom else -1
+            normal[k] += max(0.0, wrench[0])
+            world_force = sign * (wrench[:3] @ axes)
+            # Buffer faces are vertical; their upward force is tangential friction.
+            upward_friction[k] += world_force[2]
+    return normal, upward_friction
+
+
 def compute_seating_metrics(df: pd.DataFrame, weight: float, hold_start_s: float) -> dict:
     """Compute standardized foot-on-rail contact, roll tilt, and load-transfer summary metrics."""
     left_contact = df[df.support_l_N > 1.0]
@@ -200,6 +224,9 @@ def run_hoist_catch(
     rail_compliance: bool = False,
     descent_speed_mps: float = DESCENT_SPEED,
     roll_offset_deg: float = 0.0,
+    prebrake: bool = False,
+    prebrake_window_m: float = 0.045,
+    prebrake_target_vz_mps: float = 0.08,
 ) -> bool:
     out_dir = Path(out_dir)
     out_dir.mkdir(exist_ok=True, parents=True)
@@ -213,6 +240,8 @@ def run_hoist_catch(
     rail_sites = [m.site(f"rail_frame_{s}").id for s, _ in SIDES]
     tracks = [{m.geom(f"{g}_{s}").id for g in ("seat", "ramp_entry", "ramp_exit")} for s, _ in SIDES]
     ground = m.geom("ground").id
+    shell = m.geom("shell").id
+    buffers = [m.geom(f"buffer_{s}").id for s, _ in SIDES]
     d.qpos[addrs["hinge_qpos"]] = cad.OPEN_ANGLE_RAD
     d.qvel[addrs["free_dof"] + 2] = -descent_speed_mps
     if roll_offset_deg != 0.0:
@@ -222,6 +251,9 @@ def run_hoist_catch(
     filter_cfg = load_config().controller.force_filter
     support_filter = OneEuroFilter(filter_cfg)
     ready_since = transfer_at = None
+    rail_contacted = prebrake_released = False
+    prebrake_dissipated = 0.0
+    prebrake_peak_normal = 0.0
     rows = []
     # Faster descents reach the seats sooner; finish closing before the feet pass them.
     close_scale = DESCENT_SPEED / max(DESCENT_SPEED, descent_speed_mps)
@@ -245,6 +277,30 @@ def run_hoist_catch(
         d.xfrc_applied[booster, 2] = hoist
         mujoco.mj_forward(m, d)
         force, rail_force, rail_friction, grounded = contact_loads(m, d, feet, tracks, rail_sites, ground)
+        buffer_normal, buffer_friction = buffer_contact_loads(m, d, shell, buffers)
+        vz = d.qvel[addrs["free_dof"] + 2]
+        rail_contacted |= bool(np.any(force > 0.5))
+        if not rail_contacted:
+            prebrake_peak_normal = max(prebrake_peak_normal, float(buffer_normal.max()))
+            if step < n_steps:
+                prebrake_dissipated += float(buffer_friction.sum()) * max(0.0, -vz) * dt
+        if prebrake:
+            # Release is permanent: rail bounce must never restart shell squeezing.
+            prebrake_released |= gap <= 0.003 or rail_contacted
+            if t >= close_start + close_duration:
+                ref = CLOSED
+                if not prebrake_released and 0.003 < gap <= prebrake_window_m:
+                    v_excess = max(0.0, -vz - prebrake_target_vz_mps)
+                    f_buf = float(buffer_normal.mean())
+                    f_buf_des = np.clip(90.0 * v_excess, 0.0, 50.0)
+                    ref = np.clip(
+                        0.0005 - 0.00009 * f_buf_des - 0.00005 * (f_buf_des - f_buf),
+                        -0.010, CLOSED,
+                    )
+                d.ctrl[addrs["hinge_ctrl"]] = np.clip(
+                    1650 * (ref - d.qpos[addrs["hinge_qpos"]])
+                    - 110 * d.qvel[addrs["hinge_dof"]], -120, 120,
+                )
         filtered = support_filter.update(force, dt)
         if transfer_at is None:
             if min(filtered) > 4 and min(force) > 4:
@@ -279,6 +335,8 @@ def run_hoist_catch(
                 *filtered,
                 *rail_force.ravel(),
                 *rail_friction.ravel(),
+                *buffer_normal,
+                *buffer_friction,
             ]
         )
         if addrs["slide_qpos"] is not None:
@@ -296,6 +354,7 @@ def run_hoist_catch(
         for side in ("l", "r")
         for axis in "xyz"
     ]
+    columns += ["buffer_normal_l_N", "buffer_normal_r_N", "buffer_friction_l_N", "buffer_friction_r_N"]
     if addrs["slide_qpos"] is not None:
         columns += ["rail_slide_l_mm", "rail_slide_r_mm"]
     df = pd.DataFrame(rows, columns=columns)
@@ -303,6 +362,7 @@ def run_hoist_catch(
     tail = df[df.t >= 4]
     loads = tail[["support_l_N", "support_r_N"]]
     first = df[(df.support_l_N > 1) & (df.support_r_N > 1)]
+    first_rail = df[(df.support_l_N > 0) | (df.support_r_N > 0)]
     zrange = float(tail.rocket_z.max() - tail.rocket_z.min())
     held = (
         len(first) > 0
@@ -317,6 +377,13 @@ def run_hoist_catch(
     summary = dict(
         held=bool(held),
         rail_compliance_enabled=bool(rail_compliance),
+        prebrake_enabled=bool(prebrake),
+        first_rail_contact_speed_mps=(
+            abs(float(first_rail.rocket_vz.iloc[0])) if len(first_rail) else None
+        ),
+        prebrake_peak_normal_N=prebrake_peak_normal,
+        prebrake_dissipated_J=prebrake_dissipated,
+        hold_buffer_max_normal_N=float(tail[["buffer_normal_l_N", "buffer_normal_r_N"]].max().max()),
         descent_speed_mps=float(descent_speed_mps),
         roll_offset_deg=float(roll_offset_deg),
         weight_N=WEIGHT,

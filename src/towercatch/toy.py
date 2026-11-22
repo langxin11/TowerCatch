@@ -23,11 +23,15 @@ class ToyPlant:
 
     def __init__(self, info: MjcfInfo, cfg: Config, substeps: int = 4,
                  contact_stiffness: float = 1.0e5, contact_damping: float = 800.0,
-                 arm_inertia: float = 3.75, joint_damping: float = 1.0):
+                 arm_inertia: float | None = None, joint_damping: float | None = None):
         self.dt = cfg.model.timestep_s or info.timestep
         self.sub = substeps
         self.K, self.C = contact_stiffness, contact_damping
-        self.J, self.b = arm_inertia, joint_damping
+        arms = list(info.arms.values())
+        self.J = (np.array([arm.hinge_inertia_kgm2 for arm in arms])
+                  if arm_inertia is None else arm_inertia)
+        self.b = (np.array([arm.hinge_damping_Nms for arm in arms])
+                  if joint_damping is None else joint_damping)
         self.R = info.rocket_radius
         self.m = info.rocket_mass
         self.g = info.gravity

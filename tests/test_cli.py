@@ -121,7 +121,7 @@ def test_cad_sim_forwards_capture_options(monkeypatch, tmp_path):
         "--descent-speed", "0.35", "--roll-offset-deg", "1.5",
     ]) == 0
     assert calls == [((tmp_path, 0.002), {
-        "rail_compliance": True, "descent_speed_mps": 0.35, "roll_offset_deg": 1.5,
+        "rail_compliance": True, "descent_speed_mps": 0.35, "roll_offset_deg": 1.5, "prebrake": False,
     })]
 
 

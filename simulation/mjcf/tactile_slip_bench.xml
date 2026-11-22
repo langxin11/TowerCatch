@@ -1,0 +1,50 @@
+<mujoco model="tactile_slip_bench">
+  <!-- 1 kg tactile damper bench. Positive hinge angles open both arms. -->
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.001" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic" iterations="80"/>
+  <default>
+    <joint damping="0.4" armature="0.005" limited="true"/>
+    <geom condim="4" friction="0.8 0.01 0.001" solref="0.008 1" solimp="0.95 0.99 0.001"/>
+  </default>
+  <worldbody>
+    <light pos="0 -1 3"/>
+    <geom name="ground" type="plane" size="0 0 0.1" rgba="0.4 0.4 0.4 1"/>
+    <body name="arm_left_root" pos="0.06 0.080 0.72">
+      <joint name="arm_left_hinge" type="hinge" axis="0 0 1" range="-0.20 0.55"/>
+      <geom name="arm_left_beam" type="capsule" fromto="0 0 0 0.36 0 0" size="0.015" mass="0.4"/>
+      <geom name="pad_left_collision" type="box" pos="0.22 -0.017 0" size="0.12 0.008 0.04" mass="0.05"/>
+      <site name="pad_left_site" type="box" pos="0.22 -0.017 0" size="0.125 0.010 0.045"/>
+    </body>
+    <body name="arm_right_root" pos="0.06 -0.080 0.72">
+      <joint name="arm_right_hinge" type="hinge" axis="0 0 -1" range="-0.20 0.55"/>
+      <geom name="arm_right_beam" type="capsule" fromto="0 0 0 0.36 0 0" size="0.015" mass="0.4"/>
+      <geom name="pad_right_collision" type="box" pos="0.22 0.017 0" size="0.12 0.008 0.04" mass="0.05"/>
+      <site name="pad_right_site" type="box" pos="0.22 0.017 0" size="0.125 0.010 0.045"/>
+    </body>
+    <body name="rocket" pos="0.28 0 0.72">
+      <freejoint name="rocket_free"/>
+      <inertial pos="0 0 0" mass="1.0" diaginertia="0.011425 0.011425 0.00125"/>
+      <geom name="rocket_cylinder" type="cylinder" size="0.05 0.18" mass="0"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="motor_left" joint="arm_left_hinge" ctrlrange="-12 12" forcerange="-12 12"/>
+    <motor name="motor_right" joint="arm_right_hinge" ctrlrange="-12 12" forcerange="-12 12"/>
+  </actuator>
+  <sensor>
+    <touch name="touch_left" site="pad_left_site"/>
+    <touch name="touch_right" site="pad_right_site"/>
+    <jointpos name="q_left" joint="arm_left_hinge"/>
+    <jointpos name="q_right" joint="arm_right_hinge"/>
+    <jointvel name="dq_left" joint="arm_left_hinge"/>
+    <jointvel name="dq_right" joint="arm_right_hinge"/>
+    <framepos name="rocket_pos" objtype="body" objname="rocket"/>
+    <framequat name="rocket_quat" objtype="body" objname="rocket"/>
+    <framelinvel name="rocket_linvel" objtype="body" objname="rocket"/>
+    <frameangvel name="rocket_angvel" objtype="body" objname="rocket"/>
+  </sensor>
+  <keyframe>
+    <key name="open" qpos="0.06 0.06 0.28 0 0.72 1 0 0 0"/>
+    <key name="parallel" qpos="0 0 0.28 0 0.72 1 0 0 0"/>
+  </keyframe>
+</mujoco>

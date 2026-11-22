@@ -4,14 +4,15 @@
 
 ---
 
-## 1. 四套尺度与质量口径对照
+## 1. 五套尺度与实验平台口径对照
 
 | 模型 / 文档口径 | 所在位置 | 典型几何与质量参数 | 定位与适用边界 |
 | :--- | :--- | :--- | :--- |
 | **全尺寸 6-DOF 仿真算例** | [`src/towercatch/fullscale/`](../../src/towercatch/fullscale/guidance.py) | 箭高 `72.3 m`、直径 `9.0 m`；干重 `275 t`、终端初始总重 `315 t`（含 `40 t` 余油）；塔高 `146 m`、轨高 `110 m` | Super Heavy Block 3 末段 LCvx/SCvx 凸优化与 MuJoCo 4.0 双挂耳缓冲接触闭环 |
 | **1:50 Froude 概念缩比路线** | [02 参数与缩比手册](02_parameters_reference.md#4-个人实验室实物复现参数映射表froude-动力学相似律) | 缩比 $\lambda=1:50$；箭高 `1.44 m`、直径 `0.18 m`；按 $285\text{ t}\times\lambda^3$ 得捕获质量 **`2.28 kg`**；缓冲行程 `17–25 mm` | 面向 90/105 mm 6S 涵道风扇（EDF）垂直起降实验箭的独立物理相似参考方案 |
 | **桌面级缩比验证机（当前 CAD + 无人机主力）** | [`cad/`](../../cad/catch_geometry.py)、[`src/towercatch/rail/`](../../src/towercatch/rail/drone_catch.py)、[`src/towercatch/flight/`](../../src/towercatch/flight/dynamics.py) | 塔高 `3.65 m`、轨面高 `2.7375 m`；一级替代箭高 `2.0 m`、质量 **`12.0 kg`**；四旋翼本体 **`4.0 kg`**（组合体 **`16.0 kg`**） | 当前桌面/台架级 CAD 装配间隙、四旋翼 $\mathrm{SE}(3)$ 携箭进近与双支脚落轨接载演示基线 |
-| **早期 1:36 缩比计算示例 & 壳体夹持归档** | [05 物理理论推导与缩比理论](../05_theory_and_scaling.md)、[legacy_shell_clamp/](../legacy_shell_clamp/README.md) | 早期 `1:36` 示例（`200 t` → 约 `4.29 kg`）；壳体夹持仿真使用 `2.0 m` / `0.25 m` / `12.0 kg` 圆柱体 | 仅作早期理论计算示例与主动导纳夹持对照基线（原文已注明 `12 kg` 不满足该质量缩比） |
+| **小型触觉指尖/双臂受控滑移平台** | [05 第 3.2.3 节](../05_theory_and_scaling.md#323-受控滑移主动摩擦耗能包络与四项物理判据)、[legacy_shell_clamp/](../legacy_shell_clamp/README.md) | 刚性圆管（约 `Ø40–120 mm`）、质量约 `0.5–1.5 kg`（匹配连续法向力制动包络）、受控滑移行程 `20–40 mm` | 独立验证高频触觉切向比反馈下的受控滑移主动耗能，并为桌面塔架提供“滑移预制动 + 支脚轻触落座”两段式复合柔顺机制 |
+| **早期 1:36 缩比计算示例 & 壳体夹持归档** | [05 跨尺度相似律、接触力学与受控滑移/夹持推导](../05_theory_and_scaling.md)、[legacy_shell_clamp/](../legacy_shell_clamp/README.md) | 早期 `1:36` 示例（`200 t` → 约 `4.29 kg`）；壳体夹持仿真使用 `2.0 m` / `0.25 m` / `12.0 kg` 圆柱体 | 仅作早期理论计算示例与重载主动导纳夹持对照基线（原文已注明 `12 kg` 不满足该质量缩比） |
 
 ---
 

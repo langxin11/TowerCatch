@@ -15,6 +15,36 @@ from towercatch.toy import ToyPlant
 CONFIG = "configs/tactile_controlled_slip.yaml"
 
 
+def test_oblique_curved_frictionless_buffer_excludes_vertical_normal_force():
+    mj = pytest.importorskip("mujoco")
+    from towercatch.rail.hoist_catch import buffer_contact_loads
+
+    model = mj.MjModel.from_xml_string("""
+        <mujoco>
+          <option gravity="0 0 0" cone="elliptic"/>
+          <default><geom friction="0 0 0" condim="1"/></default>
+          <worldbody>
+            <geom name="buffer_l" type="sphere" size=".1"/>
+            <geom name="buffer_r" type="sphere" size=".1" pos="2 0 0"/>
+            <body pos=".12 0 .12">
+              <freejoint/>
+              <geom name="shell" type="sphere" size=".1" mass="1"/>
+            </body>
+          </worldbody>
+        </mujoco>
+    """)
+    data = mj.MjData(model)
+    mj.mj_forward(model, data)
+    assert data.ncon == 1
+    assert abs(data.contact[0].frame.reshape(3, 3)[0, 2]) > 0.5
+    normal, friction = buffer_contact_loads(
+        model, data, model.geom("shell").id,
+        [model.geom("buffer_l").id, model.geom("buffer_r").id],
+    )
+    assert normal[0] > 0.0
+    np.testing.assert_allclose(friction, 0.0, atol=1e-12)
+
+
 def test_tactile_controlled_slip_preflight_and_toy_run(tmp_path):
     cfg = load_config(CONFIG)
     checks = run_preflight(cfg)

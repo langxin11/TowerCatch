@@ -23,6 +23,7 @@ from ..flight import (
     KV_POS,
     KW_ATT,
     MAX_ROTOR_N,
+    MIXER,
     MIXER_INV,
     ROTOR_DRAG_COEFF,
     YAW_LEVERS,
@@ -134,15 +135,20 @@ def make_drone_model(
     if xml_dir is None:
         return xml_str
     model = mujoco.MjModel.from_xml_string(xml_str)
-    slide_z = -max(
-        0.0, min(cfg.rail_stroke_m, (booster_mass + DRONE_MASS) * 9.81 / (2 * cfg.rail_stiffness_Npm))
+    total_supported_mass = booster_mass + DRONE_MASS
+    slide_z = (
+        -min(cfg.rail_stroke_m, (0.6 + 0.5 * total_supported_mass) * 9.81 / cfg.rail_stiffness_Npm)
+        if rail_compliance else 0.0
     )
+    seated_pos = SEAT.copy()
+    if rail_compliance:
+        seated_pos[2] += slide_z - 0.0005
     return enrich_scene_xml(
         xml_str,
         xml_dir=xml_dir,
         glb_path=glb_path,
         keyframes=[
-            ("seated", catch_keyframe_qpos(model, CLOSED, SEAT, slide_z=slide_z)),
+            ("seated", catch_keyframe_qpos(model, CLOSED, seated_pos, slide_z=slide_z)),
             ("hover", catch_keyframe_qpos(model, cad.OPEN_ANGLE_RAD, STATION)),
             ("approach", catch_keyframe_qpos(model, cad.OPEN_ANGLE_RAD, start_pos)),
         ],
@@ -313,6 +319,11 @@ def run_drone_catch(
             if transfer_at is not None and t >= transfer_at + TRANSFER_DURATION:
                 rotor_state.fill(0.0)
             data.ctrl[rotor_ctrl] = rotor_state
+            if compensator == "dob" and transfer_at is None:
+                # The next observer update must use the wrench after motor lag and clipping.
+                applied_wrench = MIXER @ data.ctrl[rotor_ctrl]
+                comp._prev_collective = float(applied_wrench[0])
+                comp._prev_moment = applied_wrench[1:].copy()
         else:
             data.ctrl[rotor_ctrl] = thrust_cmd
         mujoco.mj_forward(model, data)

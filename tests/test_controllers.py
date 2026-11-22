@@ -185,3 +185,18 @@ def test_controlled_slip_exhausted_budget_forces_lock_while_still_descending():
     assert ctl.arrested
     ctl.step(_slip_obs(t=1.006, z=1.0, vz=-0.1), 0.002)
     assert ctl.arrested
+
+
+def test_controlled_slip_exhausted_budget_retains_emergency_braking():
+    ctl = _slip_controller()
+    ctl.step(_slip_obs(vz=-0.5), 0.002)
+    budget = ctl.cfg.controlled_slip.slip_budget_m
+    # Let the force ramp finish before comparing the two braking references.
+    braking = ctl.step(_slip_obs(t=2.0, z=1.0 - budget + 0.001, vz=-0.5), 0.002)
+    assert not ctl.arrested
+    locked = ctl.step(_slip_obs(t=2.002, z=1.0 - budget - 1e-6, vz=-0.5), 0.002)
+    assert ctl.arrested
+    assert np.all(locked.f_des > ctl.cfg.force_target_N)
+    assert np.all(locked.f_des >= braking.f_des)
+    stopped = ctl.step(_slip_obs(t=2.004, z=1.0 - budget, vz=0.0), 0.002)
+    np.testing.assert_allclose(stopped.f_des, ctl.cfg.force_target_N)

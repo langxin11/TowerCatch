@@ -198,8 +198,18 @@ class ControlledSlipController(_BaseController):
             if self.z_contact is None:
                 f_des[i] = c.force_target_N * ramp
             elif self.arrested:
-                f_lock = c.force_target_N + cs.braking_gain_Ns_per_m * max(
-                    0.0, v_down - cs.arrest_vel_thr_mps)
+                # Budget exhaustion latches holding, but descent still needs braking.
+                if v_down > cs.arrest_vel_thr_mps:
+                    w_est = max(
+                        float(obs.ft.sum()),
+                        2.0 * cs.mu_assumed * c.force_target_N / cs.hold_safety_factor,
+                    )
+                    a_emerg = 0.5 * v_down**2 / 0.004
+                    n_emerg = (w_est / 9.81 * a_emerg
+                               + cs.braking_gain_Ns_per_m * v_down) / (2.0 * cs.mu_assumed)
+                else:
+                    n_emerg = 0.0
+                f_lock = c.force_target_N + n_emerg
                 f_des[i] = float(np.clip(f_lock * ramp, cs.f_min_N, c.safety.force_trip_N * 0.85))
             else:
                 d_rem = max(cs.slip_budget_m - slip_z, 0.004)

@@ -592,14 +592,17 @@ def enrich_scene_xml(
     )
     if include_cad_meshes and glb.is_file():
         world = root.find("worldbody")
+        compliant = world.find(".//body[@name='rail_carriage_left']") is not None
         targets = {
             "tower": world,
             "carriage": world,
             "left": world.find(".//body[@name='arm_left']"),
             "right": world.find(".//body[@name='arm_right']"),
+            "rail_left": world.find(".//body[@name='rail_carriage_left']"),
+            "rail_right": world.find(".//body[@name='rail_carriage_right']"),
             "rocket": world.find(".//body[@name='booster']"),
         }
-        for i, mesh in enumerate(export_demo_meshes(glb, mesh_dir)):
+        for i, mesh in enumerate(export_demo_meshes(glb, mesh_dir, split_rail_carriages=compliant)):
             target = targets[mesh["body"]]
             if target is None:
                 continue

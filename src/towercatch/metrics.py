@@ -112,6 +112,8 @@ def summarize(df: pd.DataFrame, ctx: SummaryContext) -> dict:
         fn_sum = df["fn_l"].to_numpy() + df["fn_r"].to_numpy()
         ft_sum = df["ft_l"].to_numpy() + df["ft_r"].to_numpy()
         vz = df["rocket_vz"].to_numpy()[after]
+        # 1D axial work integral: (ft_l + ft_r) * max(0, -vz) * dt.
+        # Exact for 1D vertical slip; approximate with lateral or torsional motion.
         out["slip_energy_dissipated_J"] = float(np.sum(ft_sum[after] * np.maximum(0.0, -vz)) * dt)
         # Suffix all-test: a transient pause followed by renewed slip is not an arrest.
         slow = np.abs(vz) <= max(ctx.creep_tolerance_mps * 4.0, 0.008)

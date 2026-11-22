@@ -68,6 +68,24 @@ def test_bad_override_returns_config_error(capsys):
     assert "配置错误" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--motor-tau", "-0.01"],
+        pytest.param(["--planner", "convex", "--keepout-x", "1.30"], marks=pytest.mark.solver),
+    ],
+)
+def test_drone_sim_reports_parameter_and_planning_errors(options, tmp_path, capsys):
+    if "convex" in options:
+        pytest.importorskip("cvxpy")
+        pytest.importorskip("clarabel")
+    assert main(["drone-sim", *options, "--out", str(tmp_path)]) == 2
+    stderr = capsys.readouterr().err
+    assert "运行或参数错误:" in stderr
+    assert "Traceback" not in stderr
+    assert not list(tmp_path.iterdir())
+
+
 def test_run_is_blocked_by_preflight_failure(tmp_path, capsys):
     rc = main(["run", "--plant", "toy", "--out", str(tmp_path), "--no-plot",
                "--set", "controller.q_final_rad=0.0"])

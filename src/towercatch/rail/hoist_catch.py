@@ -110,8 +110,16 @@ def make_model(
     if xml_dir is None:
         return xml_str
     model = mujoco.MjModel.from_xml_string(xml_str)
-    seated = (cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM)
-    slide_z = -max(0.0, min(cfg.rail_stroke_m, WEIGHT / (2 * cfg.rail_stiffness_Npm)))
+    slide_z = 0.0
+    seated_z = cad.SEATED_BOOSTER_Z * MM
+    if rail_compliance:
+        total_supported_mass = cfg.booster_mass
+        slide_z = -min(
+            cfg.rail_stroke_m,
+            (0.6 + 0.5 * total_supported_mass) * 9.81 / cfg.rail_stiffness_Npm,
+        )
+        seated_z += slide_z - 0.0005
+    seated = (cad.BOOSTER_X * MM, 0.0, seated_z)
     return enrich_scene_xml(
         xml_str,
         xml_dir=xml_dir,
@@ -172,9 +180,9 @@ def buffer_contact_loads(
             axes = contact.frame.reshape(3, 3)
             sign = 1 if contact.geom2 == shell_geom else -1
             normal[k] += max(0.0, wrench[0])
-            world_force = sign * (wrench[:3] @ axes)
-            # Buffer faces are vertical; their upward force is tangential friction.
-            upward_friction[k] += world_force[2]
+            world_friction = sign * (wrench[1:3] @ axes[1:])
+            # Project only tangential friction: oblique normals can also have a Z component.
+            upward_friction[k] += world_friction[2]
     return normal, upward_friction
 
 

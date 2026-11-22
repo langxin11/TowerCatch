@@ -1,17 +1,25 @@
 """Vertical rail compliance and disturbed SE(3) capture regressions."""
 
 import json
+from pathlib import Path
 import warnings
+import xml.etree.ElementTree as ET
 
 import mujoco
 import numpy as np
 import pandas as pd
 import pytest
 
-from towercatch.modules import BOOSTER_MASS, DRONE_MASS, SceneAssemblyConfig, compose_sim_spec
-from towercatch.rail import drone_catch
+from towercatch.modules import (
+    BOOSTER_MASS, DRONE_MASS, SceneAssemblyConfig, compose_sim_spec, enrich_scene_xml,
+)
+from towercatch.rail import drone_catch, geometry as cad
 from towercatch.rail.drone_catch import make_drone_model, run_drone_catch
-from towercatch.rail.hoist_catch import CLOSED, make_model, resolve_catch_addrs, run_hoist_catch
+from towercatch.rail.hoist_catch import (
+    CLOSED, contact_loads, make_model, resolve_catch_addrs, run_hoist_catch,
+)
+from towercatch.rail.meshes import export_demo_meshes
+from towercatch.rail.replay import make_scene
 
 
 def test_compliant_rail_spec_compiles_with_zero_warnings_and_conserves_mass():
@@ -79,10 +87,102 @@ def test_capture_keyframes_match_compiled_joint_order(tmp_path, compliant, with_
         np.testing.assert_allclose(qpos[addrs["hinge_qpos"]], CLOSED if seated else 0.35)
         if compliant:
             total_mass = mass + (DRONE_MASS if with_drone else 0)
-            slide = -min(0.025, total_mass * 9.81 / 24000) if seated else 0.0
+            slide = -min(0.025, (0.6 + 0.5 * total_mass) * 9.81 / 12000) if seated else 0.0
             np.testing.assert_allclose(qpos[addrs["slide_qpos"]], slide)
+            if seated:
+                assert qpos[free + 2] == pytest.approx(cad.SEATED_BOOSTER_Z * 0.001 + slide - 0.0005)
+                data = mujoco.MjData(model)
+                mujoco.mj_resetDataKeyframe(model, data, key)
+                mujoco.mj_forward(model, data)
+                feet = [model.geom(f"foot_{side}").id for side in ("left", "right")]
+                tracks = [
+                    [model.geom(f"{part}_{side}").id for part in ("seat", "ramp_entry", "ramp_exit")]
+                    for side in ("left", "right")
+                ]
+                sites = [model.site(f"rail_frame_{side}").id for side in ("left", "right")]
+                force, *_ = contact_loads(model, data, feet, tracks, sites, model.geom("ground").id)
+                assert np.all(force > 0)
         else:
             assert addrs["slide_qpos"] is None
+
+
+@pytest.mark.parametrize("compliant", [False, True])
+def test_replay_fresh_spec_default_axis_and_compliant_world_positions(tmp_path, compliant):
+    xml = compose_sim_spec(SceneAssemblyConfig(rail_compliance=compliant)).to_xml()
+    root = ET.fromstring(xml)
+    # Exercise MjSpec's omitted +Z default, rather than an older hand-authored XML.
+    assert "axis" not in root.find(".//joint[@name='hinge_left']").attrib
+    path = tmp_path / "fresh.xml"
+    path.write_text(xml, encoding="utf-8")
+    model = make_scene([], path)
+    assert model.nq == (11 if compliant else 9)
+    np.testing.assert_array_equal(model.joint("left").axis, [0, 0, 1])
+    np.testing.assert_array_equal(model.joint("right").axis, [0, 0, -1])
+    if compliant:
+        physics = mujoco.MjModel.from_xml_string(xml)
+        physics_data, replay_data = mujoco.MjData(physics), mujoco.MjData(model)
+        for side, slide in (("left", -0.007), ("right", -0.013)):
+            physics_data.qpos[physics.joint(f"rail_slide_{side}").qposadr] = slide
+            replay_data.qpos[model.joint(f"rail_slide_{side}").qposadr] = slide
+            physics_data.qpos[physics.joint(f"hinge_{side}").qposadr] = 0.2
+            replay_data.qpos[model.joint(side).qposadr] = 0.2
+        mujoco.mj_forward(physics, physics_data)
+        mujoco.mj_forward(model, replay_data)
+        for side, slide in (("left", -0.007), ("right", -0.013)):
+            rail = replay_data.body(f"rail_{side}")
+            assert rail.xpos[2] == pytest.approx(cad.HINGE_Z * 0.001 + slide)
+            assert rail.xpos[2] + cad.RAIL_TOP_Z * 0.001 == pytest.approx(
+                physics_data.site(f"rail_frame_{side}").xpos[2]
+            )
+            assert rail.xpos[2] + (cad.RAIL_TOP_Z - 6) * 0.001 == pytest.approx(
+                physics_data.geom(f"seat_{side}").xpos[2]
+            )
+
+
+def test_split_rail_meshes_preserve_faces_and_refresh_shared_cache(tmp_path):
+    glb = Path(__file__).resolve().parents[1] / "cad" / "exports" / "TowerCatch_parallel.glb"
+    if not glb.is_file():
+        pytest.skip("CAD assembly export is not available")
+    original = export_demo_meshes(glb, tmp_path)
+    original_bytes = {Path(mesh["file"]).name: Path(mesh["file"]).read_bytes() for mesh in original}
+    split = export_demo_meshes(glb, tmp_path, split_rail_carriages=True)
+    assert {mesh["body"] for mesh in split} == {
+        "tower", "carriage", "left", "right", "rocket", "rail_left", "rail_right"
+    }
+    assert (tmp_path / "source_compliant.json").is_file()
+    assert not (tmp_path / "source.json").exists()
+    for side in ("left", "right"):
+        original_faces = sum(
+            (len(content) - 84) // 50 for name, content in original_bytes.items() if name.startswith(side)
+        )
+        split_faces = sum(
+            (Path(mesh["file"]).stat().st_size - 84) // 50
+            for mesh in split if mesh["body"] in (side, f"rail_{side}")
+        )
+        assert original_faces == split_faces
+        assert any(mesh["body"] == f"rail_{side}" for mesh in split)
+    assert export_demo_meshes(glb, tmp_path, split_rail_carriages=True) == split
+    assert export_demo_meshes(glb, tmp_path) == original
+    assert all((tmp_path / name).read_bytes() == content for name, content in original_bytes.items())
+    xml = enrich_scene_xml(
+        compose_sim_spec(SceneAssemblyConfig(rail_compliance=True)).to_xml(),
+        xml_dir=tmp_path, glb_path=glb,
+    )
+    root = ET.fromstring(xml)
+    mesh_files = {mesh.get("name"): mesh.get("file") for mesh in root.findall("asset/mesh")}
+    for side in ("left", "right"):
+        carriage = root.find(f".//body[@name='rail_carriage_{side}']")
+        arm = root.find(f".//body[@name='arm_{side}']")
+        rail_visuals = [
+            geom for geom in carriage.findall("geom") if geom.get("name", "").startswith("cad_geom_")
+        ]
+        assert rail_visuals
+        assert all(
+            Path(mesh_files[geom.get("mesh")]).name.startswith(f"rail_{side}_") for geom in rail_visuals
+        )
+        arm_visuals = [geom for geom in arm.findall("geom") if geom.get("name", "").startswith("cad_geom_")]
+        assert arm_visuals
+        assert all(Path(mesh_files[geom.get("mesh")]).name.startswith(f"{side}_") for geom in arm_visuals)
 
 
 def test_compliant_rail_reduces_energetic_asymmetric_impact(tmp_path):
@@ -111,6 +211,21 @@ def test_compliant_rail_reduces_energetic_asymmetric_impact(tmp_path):
 
 def test_disturbed_drone_catch_with_compensator_and_motor_lag(tmp_path, monkeypatch):
     instances = []
+    controller = drone_catch.flight_control
+    applied_checks = []
+
+    def checked_flight_control(data, *args, **kwargs):
+        comp = kwargs.get("compensator")
+        if comp is not None and comp.mode == "dob" and data.time > 0:
+            model = kwargs["model"]
+            ctrl = resolve_catch_addrs(model)["rotor_ctrl"]
+            actual = drone_catch.MIXER @ data.ctrl[ctrl]
+            assert comp._prev_collective == pytest.approx(actual[0])
+            np.testing.assert_allclose(comp._prev_moment, actual[1:])
+            applied_checks.append(data.time)
+        return controller(data, *args, **kwargs)
+
+    monkeypatch.setattr(drone_catch, "flight_control", checked_flight_control)
 
     class CheckedCompensator(drone_catch.DisturbanceCompensator):
         def __init__(self, mode):
@@ -176,6 +291,7 @@ def test_disturbed_drone_catch_with_compensator_and_motor_lag(tmp_path, monkeypa
 
     assert summaries["none"]["held"] is False
     assert summaries["dob"]["held"] is True
+    assert len(applied_checks) > 1
     for key in ("max_com_xy_error_m", "max_com_z_error_m"):
         assert summaries["dob"][key] < 0.35 * summaries["none"][key]
         assert summaries["adaptive"][key] < summaries["none"][key]

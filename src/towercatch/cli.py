@@ -404,6 +404,9 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"配置错误: {exc}", file=sys.stderr)
         return 2
+    except (ValueError, RuntimeError) as exc:
+        print(f"运行或参数错误: {exc}", file=sys.stderr)
+        return 2
     except ModuleNotFoundError as exc:
         if exc.name == "mujoco":
             print("未安装 mujoco：请先 `uv sync`；或加 --plant toy 仅检查流水线。", file=sys.stderr)

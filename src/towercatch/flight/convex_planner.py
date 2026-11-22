@@ -26,6 +26,31 @@ def _require_cvxpy():
     return cp
 
 
+def _eval_foh_snap(t, t_knots, pos, vel, acc, jerk, snap):
+    """Evaluate the exact quintic position spline, preserving endpoint states."""
+    if t <= float(t_knots[0]):
+        return tuple(state[0].copy() for state in (pos, vel, acc, jerk, snap))
+    if t >= float(t_knots[-1]):
+        return tuple(state[-1].copy() for state in (pos, vel, acc, jerk, snap))
+
+    k = int(np.searchsorted(t_knots, t, side="right")) - 1
+    tau = t - t_knots[k]
+    h = t_knots[k + 1] - t_knots[k]
+    ds = (snap[k + 1] - snap[k]) / h
+    s = snap[k] + ds * tau
+    j = jerk[k] + snap[k] * tau + 0.5 * ds * tau**2
+    a = acc[k] + jerk[k] * tau + 0.5 * snap[k] * tau**2 + ds * tau**3 / 6.0
+    v = (
+        vel[k] + acc[k] * tau + 0.5 * jerk[k] * tau**2
+        + snap[k] * tau**3 / 6.0 + ds * tau**4 / 24.0
+    )
+    r = (
+        pos[k] + vel[k] * tau + 0.5 * acc[k] * tau**2
+        + jerk[k] * tau**3 / 6.0 + snap[k] * tau**4 / 24.0 + ds * tau**5 / 120.0
+    )
+    return r, v, a, j, s
+
+
 @dataclass(frozen=True)
 class ConvexApproachParams:
     """Physical limits and objective weights for the booster and drone assembly."""
@@ -49,7 +74,7 @@ class ConvexApproachParams:
 
 @dataclass
 class ConvexApproachTrajectory:
-    """Knot states in (num_knots, 3) arrays and measured knot constraint metrics."""
+    """Knot states in (num_knots, 3) arrays and densely sampled constraint metrics."""
 
     t_knots: np.ndarray
     pos: np.ndarray
@@ -67,36 +92,12 @@ class ConvexApproachTrajectory:
 
     def eval(self, t: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Evaluate position through snap, clamping to the stored endpoint states."""
-        if t <= float(self.t_knots[0]):
-            return (
-                self.pos[0].copy(), self.vel[0].copy(), self.acc[0].copy(),
-                self.jerk[0].copy(), self.snap[0].copy(),
-            )
-        if t >= float(self.t_knots[-1]):
-            return (
-                self.pos[-1].copy(), self.vel[-1].copy(), self.acc[-1].copy(),
-                self.jerk[-1].copy(), self.snap[-1].copy(),
-            )
-
-        k = int(np.searchsorted(self.t_knots, t, side="right")) - 1
-        tau = t - self.t_knots[k]
-        h = self.t_knots[k + 1] - self.t_knots[k]
-        ds = (self.snap[k + 1] - self.snap[k]) / h
-        s = self.snap[k] + ds * tau
-        j = self.jerk[k] + self.snap[k] * tau + 0.5 * ds * tau**2
-        a = self.acc[k] + self.jerk[k] * tau + 0.5 * self.snap[k] * tau**2 + ds * tau**3 / 6.0
-        v = (
-            self.vel[k] + self.acc[k] * tau + 0.5 * self.jerk[k] * tau**2
-            + self.snap[k] * tau**3 / 6.0 + ds * tau**4 / 24.0
+        return _eval_foh_snap(
+            t, self.t_knots, self.pos, self.vel, self.acc, self.jerk, self.snap,
         )
-        r = (
-            self.pos[k] + self.vel[k] * tau + 0.5 * self.acc[k] * tau**2
-            + self.jerk[k] * tau**3 / 6.0 + self.snap[k] * tau**4 / 24.0 + ds * tau**5 / 120.0
-        )
-        return r, v, a, j, s
 
     def summary_dict(self) -> dict[str, Any]:
-        """Return JSON-serializable solver statistics and knot constraint metrics."""
+        """Return solver statistics and metrics sampled ten times per knot interval."""
         return {
             "duration_s": float(self.params.duration_s),
             "num_knots": int(self.params.num_knots),
@@ -153,13 +154,18 @@ def plan_convex_approach(
     g_vec = np.array([0.0, 0.0, params.gravity_mps2])
     T_max = params.thrust_margin * 4.0 * params.max_rotor_thrust_N
     tilt_tan = math.tan(math.radians(params.max_tilt_deg))
+    endpoint_clearance = min(start_pos[0], goal_pos[0]) - params.keepout_x_m
+    interior_keepout_margin = min(0.003, 0.25 * endpoint_clearance) if endpoint_clearance > 0.0 else 0.0
     for k in range(K):
         xi_k = a[k] + g_vec + params.drag_coeff_inv_s * v[k]
+        drag_speed = params.drag_coeff_inv_s * cp.norm(v[k], 2)
+        keepout_margin = interior_keepout_margin if 0 < k < K - 1 else 0.0
         constraints += [
-            cp.SOC(T_max / params.mass_kg, xi_k),
-            xi_k[2] >= params.min_thrust_fraction * params.gravity_mps2,
+            # Bound physical thrust m * (||xi|| - d * dot(xi, v) / ||xi||).
+            cp.norm(xi_k, 2) + drag_speed <= T_max / params.mass_kg,
+            xi_k[2] - drag_speed >= params.min_thrust_fraction * params.gravity_mps2,
             cp.SOC(tilt_tan * xi_k[2], xi_k[:2]),
-            r[k, 0] >= params.keepout_x_m,
+            r[k, 0] >= params.keepout_x_m + keepout_margin,
             r[k, 2] >= goal_pos[2] - params.min_altitude_margin_m,
             cp.SOC(
                 params.corridor_radius_min_m
@@ -178,10 +184,20 @@ def plan_convex_approach(
         raise RuntimeError(f"Convex approach planning failed with solver status: {prob.status}")
 
     pos, vel, acc, jerk, snap = (np.asarray(var.value, dtype=float) for var in (r, v, a, j, s))
-    xi = acc + g_vec + params.drag_coeff_inv_s * vel
+    t_knots = np.linspace(0.0, params.duration_s, K)
+    diagnostic_times = np.linspace(0.0, params.duration_s, (K - 1) * 10 + 1)
+    dense_states = np.asarray([
+        _eval_foh_snap(t, t_knots, pos, vel, acc, jerk, snap) for t in diagnostic_times
+    ])
+    dense_pos, dense_vel, dense_acc = (dense_states[:, order] for order in range(3))
+    xi = dense_acc + g_vec + params.drag_coeff_inv_s * dense_vel
+    xi_norm = np.linalg.norm(xi, axis=1)
+    physical_thrust = params.mass_kg * (
+        xi_norm - params.drag_coeff_inv_s * np.sum(xi * dense_vel, axis=1) / xi_norm
+    )
     tilt_deg = np.degrees(np.arctan2(np.linalg.norm(xi[:, :2], axis=1), xi[:, 2]))
     return ConvexApproachTrajectory(
-        t_knots=np.linspace(0.0, params.duration_s, K),
+        t_knots=t_knots,
         pos=pos,
         vel=vel,
         acc=acc,
@@ -191,7 +207,7 @@ def plan_convex_approach(
         solver_status=prob.status,
         solve_time_ms=solve_time_ms,
         max_tilt_deg=float(np.max(tilt_deg)),
-        peak_thrust_N=float(params.mass_kg * np.max(np.linalg.norm(xi, axis=1))),
-        min_x_m=float(np.min(pos[:, 0])),
-        min_z_m=float(np.min(pos[:, 2])),
+        peak_thrust_N=float(np.max(physical_thrust)),
+        min_x_m=float(np.min(dense_pos[:, 0])),
+        min_z_m=float(np.min(dense_pos[:, 2])),
     )

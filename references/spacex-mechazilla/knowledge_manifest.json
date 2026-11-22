@@ -1,0 +1,98 @@
+{
+  "version": "1.0",
+  "description": "Verifiable checklist ensuring all critical engineering insights, tables, formulas, flight history, and third-party asset licenses from spacex-mechazilla are preserved.",
+  "checks": [
+    {
+      "id": "readme_insight_1_raptor3_3to2",
+      "target": "docs/fullscale/README.md",
+      "required_substrings": ["5 → 3 → 2", "3.23 MN", "TWR = 1.14"]
+    },
+    {
+      "id": "readme_insight_2_pio_inertia",
+      "target": "docs/fullscale/README.md",
+      "required_substrings": ["1.12 \\times 10^8", "0.19 rad/s²", "PIO"]
+    },
+    {
+      "id": "readme_insight_3_scvx_precision",
+      "target": "docs/fullscale/README.md",
+      "required_substrings": ["14 维 6-DOF", "毫米级位置误差", "1.8%"]
+    },
+    {
+      "id": "readme_insight_4_dual_pin_contact",
+      "target": "docs/fullscale/README.md",
+      "required_substrings": ["180 kN", "0.95", "1.1g"]
+    },
+    {
+      "id": "readme_three_stage_roadmap",
+      "target": "docs/fullscale/README.md",
+      "required_substrings": ["阶段一", "阶段二", "阶段三", "1:50"]
+    },
+    {
+      "id": "doc01_architecture_v1_v2_and_mermaid",
+      "target": "docs/fullscale/01_implementation_architecture.md",
+      "required_substrings": [
+        "```mermaid",
+        "第一代机械臂（V1",
+        "第二代机械臂（V2",
+        "托举挂耳（Cradling Hardpoints）",
+        "13 → 5 → 3",
+        "Zero-Trust Trajectory"
+      ]
+    },
+    {
+      "id": "doc02_parameters_and_froude_1_to_50",
+      "target": "docs/fullscale/02_parameters_reference.md",
+      "required_substrings": [
+        "[官方/公开实测]",
+        "[工程推算]",
+        "3.27 \\times 10^6",
+        "1.64 \\times 10^6",
+        "Froude Scaling",
+        "2.28\\text{ kg}",
+        "黄金缩比点"
+      ]
+    },
+    {
+      "id": "doc03_flight_history_4_to_15_and_7_issues",
+      "target": "docs/fullscale/03_flight_history_and_issues.md",
+      "required_substrings": [
+        "Flight 4",
+        "Flight 5",
+        "Flight 6",
+        "Flight 7",
+        "Flight 8",
+        "Flight 15",
+        "Ship 42",
+        "问题一：",
+        "问题二：",
+        "问题三：",
+        "问题四：",
+        "问题五：",
+        "问题六：",
+        "问题七："
+      ]
+    },
+    {
+      "id": "doc04_lcvx_scvx_mujoco_and_3d_licenses",
+      "target": "docs/fullscale/04_6dof_convex_mujoco_guide.md",
+      "required_substrings": [
+        "LCvx",
+        "SCvx",
+        "Clarabel",
+        "booster_free",
+        "springref=\"0.273\"",
+        "180 kN",
+        "SAMCG14 / StarshipLaunchExpansion",
+        "Anubiz3D",
+        "Clarence365",
+        "Josefson",
+        "Kari1407 / Starship-Expansion-Project"
+      ]
+    },
+    {
+      "id": "model_boundaries_explicit",
+      "target": "docs/fullscale/model_boundaries.md",
+      "required_substrings": ["315 t", "2.28 kg", "12.0 kg", "16.0 kg", "1:36", "0.9009 MN"]
+    }
+  ]
+}

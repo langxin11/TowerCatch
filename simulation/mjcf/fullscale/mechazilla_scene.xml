@@ -1,0 +1,438 @@
+<mujoco model="spacex_mechazilla_6dof_catch">
+  <compiler angle="radian" autolimits="true" inertiafromgeom="false" meshdir="meshes" texturedir="textures"/>
+  <option timestep="0.005" gravity="0 0 -9.80665" integrator="RK4" iterations="80" tolerance="1e-10"/>
+  <statistic center="0 0 95" extent="220"/>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <headlight ambient="0.26 0.28 0.33" diffuse="0.32 0.32 0.30" specular="0.18 0.18 0.18"/>
+    <rgba haze="0.86 0.81 0.76 1"/>
+    <quality shadowsize="1024" offsamples="2"/>
+    <map znear="0.008" zfar="25.0" fogstart="4.8" fogend="18.5" shadowclip="0.48"/>
+  </visual>
+
+  <asset>
+    <!-- Golden-hour Texas coastal skybox -->
+    <texture name="skybox" type="skybox" builtin="gradient" rgb1="0.17 0.37 0.65" rgb2="0.88 0.80 0.72" width="512" height="512"/>
+    <!-- Procedural PBR-style 2D textures -->
+    <texture name="tex_booster_steel" type="2d" file="booster_steel.png"/>
+    <texture name="tex_interstage" type="2d" file="interstage_vent.png"/>
+    <texture name="tex_pad" type="2d" file="starbase_pad.png"/>
+    <texture name="tex_ocean" type="2d" file="gulf_water.png"/>
+    <texture name="tex_truss" type="2d" file="steel_truss.png"/>
+    <texture name="tex_rail" type="2d" file="rail_pad.png"/>
+
+    <!-- Procedural 3D STL aerospace meshes -->
+    <mesh name="mesh_raptor_bell" file="raptor_bell.stl" scale="0.62 0.62 0.82"/>
+    <mesh name="mesh_raptor_center" file="raptor_bell.stl" scale="0.68 0.68 0.92"/>
+    <mesh name="mesh_gridfin" file="gridfin_waffle.stl" scale="1.0 1.0 1.0"/>
+
+    <!-- Surface materials -->
+    <material name="mat_pad" texture="tex_pad" texrepeat="1 1" specular="0.12" shininess="0.2" reflectance="0.02"/>
+    <material name="mat_ocean" texture="tex_ocean" texrepeat="10 14" specular="0.68" shininess="0.78" reflectance="0.16"/>
+    <material name="mat_steel" texture="tex_booster_steel" specular="0.82" shininess="0.88" reflectance="0.20"/>
+    <material name="mat_chrome" rgba="0.84 0.86 0.90 1" specular="0.90" shininess="0.92" reflectance="0.24"/>
+    <material name="mat_cryotank" rgba="0.91 0.92 0.94 1" specular="0.55" shininess="0.65" reflectance="0.08"/>
+    <material name="mat_interstage" texture="tex_interstage" specular="0.48" shininess="0.55"/>
+    <material name="mat_gridfin" rgba="0.23 0.25 0.28 1" specular="0.58" shininess="0.65"/>
+    <material name="mat_nozzle" rgba="0.20 0.21 0.24 1" specular="0.65" shininess="0.72"/>
+    <material name="mat_nozzle_hot" rgba="1.00 0.72 0.34 1" emission="0.92" specular="0.2"/>
+    <material name="mat_tower" texture="tex_truss" texrepeat="2 12" specular="0.35" shininess="0.42"/>
+    <material name="mat_arm" rgba="0.17 0.20 0.24 1" specular="0.42" shininess="0.50"/>
+    <material name="mat_dark_metal" rgba="0.11 0.13 0.16 1" specular="0.35" shininess="0.40"/>
+    <material name="mat_rail" texture="tex_rail" specular="0.45" shininess="0.50"/>
+    <material name="mat_pin" rgba="0.06 0.76 0.56 1" specular="0.75" shininess="0.80"/>
+    <material name="mat_beacon" rgba="1.00 0.16 0.10 1" emission="0.95"/>
+    <!-- Multi-layer methalox CH4/LOX supersonic plume materials -->
+    <material name="mat_plume_core" rgba="0.74 0.89 1.00 0.94" emission="1.00" specular="0.0"/>
+    <material name="mat_plume_mach" rgba="1.00 0.96 0.82 0.92" emission="1.00" specular="0.0"/>
+    <material name="mat_plume_mid" rgba="1.00 0.56 0.12 0.62" emission="0.96" specular="0.0"/>
+    <material name="mat_plume_outer" rgba="0.98 0.34 0.06 0.30" emission="0.88" specular="0.0"/>
+  </asset>
+
+  <default>
+    <geom condim="3" friction="0.75 0.02 0.002" solref="0.015 1.0" solimp="0.95 0.99 0.002"/>
+  </default>
+
+  <worldbody>
+    <!-- Golden-hour Texas coastal sun + sky fill + warm concrete pad bounce -->
+    <light name="sun" pos="185 -115 225" dir="-0.72 0.28 -0.63" diffuse="0.98 0.90 0.80" specular="0.62 0.58 0.52" directional="true" castshadow="true"/>
+    <light name="fill" pos="-90 130 190" dir="0.48 -0.45 -0.75" diffuse="0.38 0.44 0.54" directional="true" castshadow="false"/>
+    <light name="pad_bounce" pos="20 0 2" dir="-0.15 0.0 0.99" diffuse="0.16 0.15 0.14" directional="true" castshadow="false"/>
+
+    <!-- Broadcast & Engineering Cameras -->
+    <camera name="cam_overview" pos="150 -190 215" xyaxes="0.78 0.62 0.0 -0.15 0.19 0.97" fovy="55"/>
+    <camera name="cam_catch_closeup" pos="50 -60 129" mode="targetbody" target="carriage" fovy="44"/>
+    <camera name="cam_hero_low" pos="72 -78 52" mode="targetbody" target="booster" fovy="56"/>
+    <camera name="cam_front_slot" pos="36 -18 113" mode="targetbody" target="carriage" fovy="36"/>
+
+    <!-- Ground Pad & Offshore Gulf Water (exact collision boxes preserved) -->
+    <geom name="ground_pad" type="box" pos="-20 0 -1.0" size="55 180 1.0" material="mat_pad" contype="1" conaffinity="1"/>
+    <geom name="gulf_water" type="box" pos="215 0 -1.2" size="180 280 1.0" material="mat_ocean" contype="1" conaffinity="1"/>
+
+    <!-- Starbase Propellant GSE Tank Farm Backdrop (visual-only scale reference) -->
+    <geom name="tank_berm" type="box" pos="-50 -58 2.2" size="11.5 28.0 2.2" material="mat_tower" contype="0" conaffinity="0"/>
+    <geom name="gse_tank_0" type="cylinder" fromto="-50 -78.0 0.0 -50 -78.0 31.0" size="4.3" material="mat_cryotank" contype="0" conaffinity="0"/>
+    <geom name="gse_dome_0" type="ellipsoid" pos="-50 -78.0 31.0" size="4.3 4.3 2.4" material="mat_cryotank" contype="0" conaffinity="0"/>
+    <geom name="gse_tank_1" type="cylinder" fromto="-50 -68.0 0.0 -50 -68.0 31.0" size="4.3" material="mat_steel" contype="0" conaffinity="0"/>
+    <geom name="gse_dome_1" type="ellipsoid" pos="-50 -68.0 31.0" size="4.3 4.3 2.4" material="mat_steel" contype="0" conaffinity="0"/>
+    <geom name="gse_tank_2" type="cylinder" fromto="-50 -58.0 0.0 -50 -58.0 31.0" size="4.3" material="mat_cryotank" contype="0" conaffinity="0"/>
+    <geom name="gse_dome_2" type="ellipsoid" pos="-50 -58.0 31.0" size="4.3 4.3 2.4" material="mat_cryotank" contype="0" conaffinity="0"/>
+    <geom name="gse_tank_3" type="cylinder" fromto="-50 -48.0 0.0 -50 -48.0 31.0" size="4.3" material="mat_steel" contype="0" conaffinity="0"/>
+    <geom name="gse_dome_3" type="ellipsoid" pos="-50 -48.0 31.0" size="4.3 4.3 2.4" material="mat_steel" contype="0" conaffinity="0"/>
+    <geom name="gse_tank_4" type="cylinder" fromto="-50 -38.0 0.0 -50 -38.0 31.0" size="4.3" material="mat_cryotank" contype="0" conaffinity="0"/>
+    <geom name="gse_dome_4" type="ellipsoid" pos="-50 -38.0 31.0" size="4.3 4.3 2.4" material="mat_cryotank" contype="0" conaffinity="0"/>
+
+    <!-- ================================================================== -->
+    <!-- 9-Segment Open Steel Lattice OLIT Tower (Mechazilla, 146 m + mast) -->
+    <!-- ================================================================== -->
+    <body name="olit_tower" pos="-16.0 0.0 0.0">
+      <!-- Invisible group-3 physics core preserves 100% identical collision model -->
+      <geom name="tower_core" type="box" pos="0 0 73.0" size="5.0 5.0 73.0" group="3" contype="1" conaffinity="1"/>
+      <!-- Concrete tower foundation pedestal -->
+      <geom name="tower_plinth" type="box" pos="0 0 1.2" size="6.4 6.4 1.2" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <!-- 4 Main Corner Steel Columns -->
+      <geom name="col_fl" type="cylinder" fromto="4.9 4.9 0 4.9 4.9 146" size="0.64" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="col_fr" type="cylinder" fromto="4.9 -4.9 0 4.9 -4.9 146" size="0.64" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="col_bl" type="cylinder" fromto="-4.9 4.9 0 -4.9 4.9 146" size="0.64" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="col_br" type="cylinder" fromto="-4.9 -4.9 0 -4.9 -4.9 146" size="0.64" material="mat_tower" contype="0" conaffinity="0"/>
+      <!-- Front Chopsticks Carriage Guide Tracks + Cryogenic Riser Pipes -->
+      <geom name="track_l" type="cylinder" fromto="5.42 4.9 4 5.42 4.9 144" size="0.20" material="mat_chrome" contype="0" conaffinity="0"/>
+      <geom name="track_r" type="cylinder" fromto="5.42 -4.9 4 5.42 -4.9 144" size="0.20" material="mat_chrome" contype="0" conaffinity="0"/>
+      <geom name="riser_lox" type="cylinder" fromto="-4.6 1.6 0 -4.6 1.6 118" size="0.36" material="mat_cryotank" contype="0" conaffinity="0"/>
+      <geom name="riser_ch4" type="cylinder" fromto="-4.6 -1.6 0 -4.6 -1.6 118" size="0.36" material="mat_cryotank" contype="0" conaffinity="0"/>
+      <geom name="elev_core" type="box" pos="-2.9 0 72" size="1.1 1.4 72" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="girder_f_0" type="capsule" fromto="4.9 -4.9 16.0 4.9 4.9 16.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_0" type="capsule" fromto="-4.9 -4.9 16.0 -4.9 4.9 16.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_0" type="capsule" fromto="-4.9 4.9 16.0 4.9 4.9 16.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_0" type="capsule" fromto="-4.9 -4.9 16.0 4.9 -4.9 16.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_0" type="capsule" fromto="-4.9 4.9 0.0 4.9 4.9 16.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_0" type="capsule" fromto="4.9 4.9 0.0 -4.9 4.9 16.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_0" type="capsule" fromto="-4.9 -4.9 0.0 4.9 -4.9 16.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_0" type="capsule" fromto="4.9 -4.9 0.0 -4.9 -4.9 16.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_0" type="capsule" fromto="-4.9 -4.9 0.0 -4.9 4.9 16.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_0" type="capsule" fromto="-4.9 4.9 0.0 -4.9 -4.9 16.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_0" type="capsule" fromto="4.9 -4.9 0.0 4.9 0.0 8.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_0" type="capsule" fromto="4.9 4.9 0.0 4.9 0.0 8.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_1" type="capsule" fromto="4.9 -4.9 32.0 4.9 4.9 32.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_1" type="capsule" fromto="-4.9 -4.9 32.0 -4.9 4.9 32.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_1" type="capsule" fromto="-4.9 4.9 32.0 4.9 4.9 32.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_1" type="capsule" fromto="-4.9 -4.9 32.0 4.9 -4.9 32.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_1" type="capsule" fromto="-4.9 4.9 16.0 4.9 4.9 32.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_1" type="capsule" fromto="4.9 4.9 16.0 -4.9 4.9 32.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_1" type="capsule" fromto="-4.9 -4.9 16.0 4.9 -4.9 32.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_1" type="capsule" fromto="4.9 -4.9 16.0 -4.9 -4.9 32.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_1" type="capsule" fromto="-4.9 -4.9 16.0 -4.9 4.9 32.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_1" type="capsule" fromto="-4.9 4.9 16.0 -4.9 -4.9 32.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_1" type="capsule" fromto="4.9 -4.9 16.0 4.9 0.0 24.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_1" type="capsule" fromto="4.9 4.9 16.0 4.9 0.0 24.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_2" type="capsule" fromto="4.9 -4.9 48.0 4.9 4.9 48.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_2" type="capsule" fromto="-4.9 -4.9 48.0 -4.9 4.9 48.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_2" type="capsule" fromto="-4.9 4.9 48.0 4.9 4.9 48.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_2" type="capsule" fromto="-4.9 -4.9 48.0 4.9 -4.9 48.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_2" type="capsule" fromto="-4.9 4.9 32.0 4.9 4.9 48.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_2" type="capsule" fromto="4.9 4.9 32.0 -4.9 4.9 48.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_2" type="capsule" fromto="-4.9 -4.9 32.0 4.9 -4.9 48.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_2" type="capsule" fromto="4.9 -4.9 32.0 -4.9 -4.9 48.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_2" type="capsule" fromto="-4.9 -4.9 32.0 -4.9 4.9 48.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_2" type="capsule" fromto="-4.9 4.9 32.0 -4.9 -4.9 48.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_2" type="capsule" fromto="4.9 -4.9 32.0 4.9 0.0 40.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_2" type="capsule" fromto="4.9 4.9 32.0 4.9 0.0 40.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_3" type="capsule" fromto="4.9 -4.9 64.0 4.9 4.9 64.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_3" type="capsule" fromto="-4.9 -4.9 64.0 -4.9 4.9 64.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_3" type="capsule" fromto="-4.9 4.9 64.0 4.9 4.9 64.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_3" type="capsule" fromto="-4.9 -4.9 64.0 4.9 -4.9 64.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_3" type="capsule" fromto="-4.9 4.9 48.0 4.9 4.9 64.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_3" type="capsule" fromto="4.9 4.9 48.0 -4.9 4.9 64.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_3" type="capsule" fromto="-4.9 -4.9 48.0 4.9 -4.9 64.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_3" type="capsule" fromto="4.9 -4.9 48.0 -4.9 -4.9 64.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_3" type="capsule" fromto="-4.9 -4.9 48.0 -4.9 4.9 64.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_3" type="capsule" fromto="-4.9 4.9 48.0 -4.9 -4.9 64.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_3" type="capsule" fromto="4.9 -4.9 48.0 4.9 0.0 56.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_3" type="capsule" fromto="4.9 4.9 48.0 4.9 0.0 56.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_4" type="capsule" fromto="4.9 -4.9 80.0 4.9 4.9 80.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_4" type="capsule" fromto="-4.9 -4.9 80.0 -4.9 4.9 80.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_4" type="capsule" fromto="-4.9 4.9 80.0 4.9 4.9 80.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_4" type="capsule" fromto="-4.9 -4.9 80.0 4.9 -4.9 80.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_4" type="capsule" fromto="-4.9 4.9 64.0 4.9 4.9 80.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_4" type="capsule" fromto="4.9 4.9 64.0 -4.9 4.9 80.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_4" type="capsule" fromto="-4.9 -4.9 64.0 4.9 -4.9 80.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_4" type="capsule" fromto="4.9 -4.9 64.0 -4.9 -4.9 80.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_4" type="capsule" fromto="-4.9 -4.9 64.0 -4.9 4.9 80.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_4" type="capsule" fromto="-4.9 4.9 64.0 -4.9 -4.9 80.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_4" type="capsule" fromto="4.9 -4.9 64.0 4.9 0.0 72.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_4" type="capsule" fromto="4.9 4.9 64.0 4.9 0.0 72.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_5" type="capsule" fromto="4.9 -4.9 96.0 4.9 4.9 96.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_5" type="capsule" fromto="-4.9 -4.9 96.0 -4.9 4.9 96.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_5" type="capsule" fromto="-4.9 4.9 96.0 4.9 4.9 96.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_5" type="capsule" fromto="-4.9 -4.9 96.0 4.9 -4.9 96.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_5" type="capsule" fromto="-4.9 4.9 80.0 4.9 4.9 96.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_5" type="capsule" fromto="4.9 4.9 80.0 -4.9 4.9 96.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_5" type="capsule" fromto="-4.9 -4.9 80.0 4.9 -4.9 96.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_5" type="capsule" fromto="4.9 -4.9 80.0 -4.9 -4.9 96.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_5" type="capsule" fromto="-4.9 -4.9 80.0 -4.9 4.9 96.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_5" type="capsule" fromto="-4.9 4.9 80.0 -4.9 -4.9 96.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_5" type="capsule" fromto="4.9 -4.9 80.0 4.9 0.0 88.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_5" type="capsule" fromto="4.9 4.9 80.0 4.9 0.0 88.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_6" type="capsule" fromto="4.9 -4.9 112.0 4.9 4.9 112.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_6" type="capsule" fromto="-4.9 -4.9 112.0 -4.9 4.9 112.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_6" type="capsule" fromto="-4.9 4.9 112.0 4.9 4.9 112.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_6" type="capsule" fromto="-4.9 -4.9 112.0 4.9 -4.9 112.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_6" type="capsule" fromto="-4.9 4.9 96.0 4.9 4.9 112.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_6" type="capsule" fromto="4.9 4.9 96.0 -4.9 4.9 112.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_6" type="capsule" fromto="-4.9 -4.9 96.0 4.9 -4.9 112.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_6" type="capsule" fromto="4.9 -4.9 96.0 -4.9 -4.9 112.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_6" type="capsule" fromto="-4.9 -4.9 96.0 -4.9 4.9 112.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_6" type="capsule" fromto="-4.9 4.9 96.0 -4.9 -4.9 112.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_6" type="capsule" fromto="4.9 -4.9 96.0 4.9 0.0 104.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_6" type="capsule" fromto="4.9 4.9 96.0 4.9 0.0 104.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_7" type="capsule" fromto="4.9 -4.9 128.0 4.9 4.9 128.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_7" type="capsule" fromto="-4.9 -4.9 128.0 -4.9 4.9 128.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_7" type="capsule" fromto="-4.9 4.9 128.0 4.9 4.9 128.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_7" type="capsule" fromto="-4.9 -4.9 128.0 4.9 -4.9 128.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_7" type="capsule" fromto="-4.9 4.9 112.0 4.9 4.9 128.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_7" type="capsule" fromto="4.9 4.9 112.0 -4.9 4.9 128.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_7" type="capsule" fromto="-4.9 -4.9 112.0 4.9 -4.9 128.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_7" type="capsule" fromto="4.9 -4.9 112.0 -4.9 -4.9 128.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_7" type="capsule" fromto="-4.9 -4.9 112.0 -4.9 4.9 128.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_7" type="capsule" fromto="-4.9 4.9 112.0 -4.9 -4.9 128.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_7" type="capsule" fromto="4.9 -4.9 112.0 4.9 0.0 120.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_7" type="capsule" fromto="4.9 4.9 112.0 4.9 0.0 120.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="girder_f_8" type="capsule" fromto="4.9 -4.9 144.0 4.9 4.9 144.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_b_8" type="capsule" fromto="-4.9 -4.9 144.0 -4.9 4.9 144.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_l_8" type="capsule" fromto="-4.9 4.9 144.0 4.9 4.9 144.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="girder_r_8" type="capsule" fromto="-4.9 -4.9 144.0 4.9 -4.9 144.0" size="0.28" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="xbl1_8" type="capsule" fromto="-4.9 4.9 128.0 4.9 4.9 144.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbl2_8" type="capsule" fromto="4.9 4.9 128.0 -4.9 4.9 144.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr1_8" type="capsule" fromto="-4.9 -4.9 128.0 4.9 -4.9 144.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbr2_8" type="capsule" fromto="4.9 -4.9 128.0 -4.9 -4.9 144.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb1_8" type="capsule" fromto="-4.9 -4.9 128.0 -4.9 4.9 144.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="xbb2_8" type="capsule" fromto="-4.9 4.9 128.0 -4.9 -4.9 144.0" size="0.19" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf1_8" type="capsule" fromto="4.9 -4.9 128.0 4.9 0.0 136.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="kbf2_8" type="capsule" fromto="4.9 4.9 128.0 4.9 0.0 136.0" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+      <!-- Tower Top Pulley Crown, Hoist Cables & Aviation Beacon Mast -->
+      <geom name="crown_deck" type="box" pos="0.6 0 146.8" size="6.4 6.0 1.4" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="sheave_l" type="cylinder" fromto="5.6 4.4 146.5 5.6 5.4 146.5" size="1.1" material="mat_rail" contype="0" conaffinity="0"/>
+      <geom name="sheave_r" type="cylinder" fromto="5.6 -5.4 146.5 5.6 -4.4 146.5" size="1.1" material="mat_rail" contype="0" conaffinity="0"/>
+      <geom name="hoist_cable_l1" type="cylinder" fromto="5.8 4.9 111.0 5.8 4.9 146.5" size="0.07" material="mat_chrome" contype="0" conaffinity="0"/>
+      <geom name="hoist_cable_r1" type="cylinder" fromto="5.8 -4.9 111.0 5.8 -4.9 146.5" size="0.07" material="mat_chrome" contype="0" conaffinity="0"/>
+      <geom name="tower_mast" type="cylinder" fromto="0 0 148.2 0 0 160.5" size="0.32" material="mat_chrome" contype="0" conaffinity="0"/>
+      <geom name="mast_beacon" type="sphere" pos="0 0 160.9" size="0.55" material="mat_beacon" contype="0" conaffinity="0"/>
+      <!-- Parked Ship Quick-Disconnect (SQD) Swing Arm at z=66m -->
+      <geom name="sqd_arm" type="capsule" fromto="4.8 5.2 66.0 11.5 9.8 66.0" size="0.52" material="mat_arm" contype="0" conaffinity="0"/>
+
+      <!-- Detailed 6-Leg Orbital Launch Mount (OLM) centered at world (0, 0) -> local (16, 0) -->
+      <geom name="olm_deluge_pad" type="cylinder" pos="16.0 0 0.25" size="9.5 0.25" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="olm_ring_outer" type="cylinder" pos="16.0 0 18.0" size="6.8 2.1" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="olm_ring_bore" type="cylinder" pos="16.0 0 18.0" size="4.6 2.14" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="olm_bqd_hood" type="box" pos="9.6 1.8 21.8" size="1.2 1.1 2.2" material="mat_arm" contype="0" conaffinity="0"/>
+      <geom name="olm_leg_0" type="capsule" fromto="21.98 3.45 0.2 20.85 2.80 17.2" size="0.95" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="olm_leg_1" type="capsule" fromto="16.00 6.90 0.2 16.00 5.60 17.2" size="0.95" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="olm_leg_2" type="capsule" fromto="10.02 3.45 0.2 11.15 2.80 17.2" size="0.95" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="olm_leg_3" type="capsule" fromto="10.02 -3.45 0.2 11.15 -2.80 17.2" size="0.95" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="olm_leg_4" type="capsule" fromto="16.00 -6.90 0.2 16.00 -5.60 17.2" size="0.95" material="mat_tower" contype="0" conaffinity="0"/>
+      <geom name="olm_leg_5" type="capsule" fromto="21.98 -3.45 0.2 20.85 -2.80 17.2" size="0.95" material="mat_tower" contype="0" conaffinity="0"/>
+
+      <!-- ================================================================ -->
+      <!-- Pad B V2 Carriage & Open-Truss Articulated Chopsticks (z = 108m) -->
+      <!-- ================================================================ -->
+      <body name="carriage" pos="5.0 0.0 108.0">
+        <geom name="carriage_frame" type="box" pos="-0.6 0 0" size="1.3 6.8 3.4" material="mat_arm" contype="0" conaffinity="0"/>
+        <geom name="carriage_collar_l" type="box" pos="-0.4 5.2 0" size="1.8 1.2 4.2" material="mat_dark_metal" contype="0" conaffinity="0"/>
+        <geom name="carriage_collar_r" type="box" pos="-0.4 -5.2 0" size="1.8 1.2 4.2" material="mat_dark_metal" contype="0" conaffinity="0"/>
+
+        <!-- LEFT CHOPSTICK OPEN-TRUSS ARM -->
+        <body name="arm_left" pos="0.0 6.20 0.0">
+          <inertial pos="10.0 0.60 0.0" mass="75000" diaginertia="2.5e5 3.5e6 3.6e6"/>
+          <joint name="arm_left_hinge" type="hinge" axis="0 0 1" pos="0 0 0" range="0.0 0.72" damping="4.0e7"/>
+          <geom name="arm_left_pivot" type="cylinder" fromto="0 0 -3.2 0 0 2.8" size="0.82" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_act" type="capsule" fromto="-0.8 1.50 0.6 5.6 1.40 0.6" size="0.32" material="mat_chrome" contype="0" conaffinity="0"/>
+          <geom name="arm_left_top_in" type="capsule" fromto="0.0 0.15 1.45 22.0 0.15 1.25" size="0.24" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_left_bot_in" type="capsule" fromto="0.0 0.15 -2.35 22.0 0.15 -1.65" size="0.24" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_left_top_out" type="capsule" fromto="0.0 1.45 1.45 22.0 0.65 1.25" size="0.26" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_left_bot_out" type="capsule" fromto="0.0 1.45 -2.35 22.0 0.65 -1.65" size="0.26" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_left_vp_0" type="capsule" fromto="4.0 1.30 -2.22 4.0 1.30 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_dg_0" type="capsule" fromto="0.4 1.44 -2.34 4.0 1.30 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xt_0" type="capsule" fromto="4.0 0.15 1.32 4.0 1.30 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xb_0" type="capsule" fromto="4.0 0.15 -2.22 4.0 1.30 -2.22" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_vp_1" type="capsule" fromto="7.6 1.17 -2.11 7.6 1.17 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_dg_1" type="capsule" fromto="4.0 1.30 -2.22 7.6 1.17 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xt_1" type="capsule" fromto="7.6 0.15 1.32 7.6 1.17 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xb_1" type="capsule" fromto="7.6 0.15 -2.11 7.6 1.17 -2.11" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_vp_2" type="capsule" fromto="11.2 1.04 -1.99 11.2 1.04 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_dg_2" type="capsule" fromto="7.6 1.17 -2.11 11.2 1.04 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xt_2" type="capsule" fromto="11.2 0.15 1.32 11.2 1.04 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xb_2" type="capsule" fromto="11.2 0.15 -1.99 11.2 1.04 -1.99" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_vp_3" type="capsule" fromto="14.8 0.91 -1.88 14.8 0.91 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_dg_3" type="capsule" fromto="11.2 1.04 -1.99 14.8 0.91 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xt_3" type="capsule" fromto="14.8 0.15 1.32 14.8 0.91 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xb_3" type="capsule" fromto="14.8 0.15 -1.88 14.8 0.91 -1.88" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_vp_4" type="capsule" fromto="18.4 0.78 -1.76 18.4 0.78 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_dg_4" type="capsule" fromto="14.8 0.91 -1.88 18.4 0.78 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xt_4" type="capsule" fromto="18.4 0.15 1.32 18.4 0.78 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xb_4" type="capsule" fromto="18.4 0.15 -1.76 18.4 0.78 -1.76" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_vp_5" type="capsule" fromto="21.8 0.66 -1.66 21.8 0.66 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_dg_5" type="capsule" fromto="18.4 0.78 -1.76 21.8 0.66 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xt_5" type="capsule" fromto="21.8 0.15 1.32 21.8 0.66 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_xb_5" type="capsule" fromto="21.8 0.15 -1.66 21.8 0.66 -1.66" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_stab" type="box" pos="11.5 -0.20 -3.1" size="3.8 0.45 0.65" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_hyd_barrel_0" type="cylinder" fromto="5.0 -0.45 -0.5 5.0 -0.45 1.15" size="0.24" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_hyd_barrel_1" type="cylinder" fromto="11.5 -0.45 -0.5 11.5 -0.45 1.15" size="0.24" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_left_hyd_barrel_2" type="cylinder" fromto="18.0 -0.45 -0.5 18.0 -0.45 1.15" size="0.24" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <body name="rail_left" pos="11.5 -0.75 1.6">
+            <inertial pos="0 0 0" mass="12000" diaginertia="2.0e4 3.2e5 3.2e5"/>
+            <joint name="rail_left_slide" type="slide" axis="0 0 1" range="-0.95 0.0" stiffness="1.65e6" damping="8.25e5" springref="0.273"/>
+            <geom name="rail_left_geom" type="box" pos="0 0 0" size="9.5 0.65 0.40" material="mat_rail" contype="1" conaffinity="1"/>
+            <geom name="rail_left_lip" type="box" pos="0 0.72 0.55" size="9.5 0.12 0.45" material="mat_arm" contype="1" conaffinity="1"/>
+            <geom name="rail_left_piston_0" type="cylinder" fromto="-6.5 0.30 -1.45 -6.5 0.30 -0.25" size="0.14" material="mat_chrome" contype="0" conaffinity="0"/>
+            <geom name="rail_left_piston_1" type="cylinder" fromto="0.0 0.30 -1.45 0.0 0.30 -0.25" size="0.14" material="mat_chrome" contype="0" conaffinity="0"/>
+            <geom name="rail_left_piston_2" type="cylinder" fromto="6.5 0.30 -1.45 6.5 0.30 -0.25" size="0.14" material="mat_chrome" contype="0" conaffinity="0"/>
+          </body>
+        </body>
+
+        <!-- RIGHT CHOPSTICK OPEN-TRUSS ARM -->
+        <body name="arm_right" pos="0.0 -6.20 0.0">
+          <inertial pos="10.0 -0.60 0.0" mass="75000" diaginertia="2.5e5 3.5e6 3.6e6"/>
+          <joint name="arm_right_hinge" type="hinge" axis="0 0 1" pos="0 0 0" range="-0.72 0.0" damping="4.0e7"/>
+          <geom name="arm_right_pivot" type="cylinder" fromto="0 0 -3.2 0 0 2.8" size="0.82" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_act" type="capsule" fromto="-0.8 -1.50 0.6 5.6 -1.40 0.6" size="0.32" material="mat_chrome" contype="0" conaffinity="0"/>
+          <geom name="arm_right_top_in" type="capsule" fromto="0.0 -0.15 1.45 22.0 -0.15 1.25" size="0.24" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_right_bot_in" type="capsule" fromto="0.0 -0.15 -2.35 22.0 -0.15 -1.65" size="0.24" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_right_top_out" type="capsule" fromto="0.0 -1.45 1.45 22.0 -0.65 1.25" size="0.26" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_right_bot_out" type="capsule" fromto="0.0 -1.45 -2.35 22.0 -0.65 -1.65" size="0.26" material="mat_arm" contype="0" conaffinity="0"/>
+          <geom name="arm_right_vp_0" type="capsule" fromto="4.0 -1.30 -2.22 4.0 -1.30 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_dg_0" type="capsule" fromto="0.4 -1.44 -2.34 4.0 -1.30 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xt_0" type="capsule" fromto="4.0 -0.15 1.32 4.0 -1.30 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xb_0" type="capsule" fromto="4.0 -0.15 -2.22 4.0 -1.30 -2.22" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_vp_1" type="capsule" fromto="7.6 -1.17 -2.11 7.6 -1.17 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_dg_1" type="capsule" fromto="4.0 -1.30 -2.22 7.6 -1.17 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xt_1" type="capsule" fromto="7.6 -0.15 1.32 7.6 -1.17 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xb_1" type="capsule" fromto="7.6 -0.15 -2.11 7.6 -1.17 -2.11" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_vp_2" type="capsule" fromto="11.2 -1.04 -1.99 11.2 -1.04 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_dg_2" type="capsule" fromto="7.6 -1.17 -2.11 11.2 -1.04 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xt_2" type="capsule" fromto="11.2 -0.15 1.32 11.2 -1.04 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xb_2" type="capsule" fromto="11.2 -0.15 -1.99 11.2 -1.04 -1.99" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_vp_3" type="capsule" fromto="14.8 -0.91 -1.88 14.8 -0.91 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_dg_3" type="capsule" fromto="11.2 -1.04 -1.99 14.8 -0.91 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xt_3" type="capsule" fromto="14.8 -0.15 1.32 14.8 -0.91 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xb_3" type="capsule" fromto="14.8 -0.15 -1.88 14.8 -0.91 -1.88" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_vp_4" type="capsule" fromto="18.4 -0.78 -1.76 18.4 -0.78 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_dg_4" type="capsule" fromto="14.8 -0.91 -1.88 18.4 -0.78 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xt_4" type="capsule" fromto="18.4 -0.15 1.32 18.4 -0.78 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xb_4" type="capsule" fromto="18.4 -0.15 -1.76 18.4 -0.78 -1.76" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_vp_5" type="capsule" fromto="21.8 -0.66 -1.66 21.8 -0.66 1.32" size="0.16" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_dg_5" type="capsule" fromto="18.4 -0.78 -1.76 21.8 -0.66 1.32" size="0.15" material="mat_tower" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xt_5" type="capsule" fromto="21.8 -0.15 1.32 21.8 -0.66 1.32" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_xb_5" type="capsule" fromto="21.8 -0.15 -1.66 21.8 -0.66 -1.66" size="0.15" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_stab" type="box" pos="11.5 0.20 -3.1" size="3.8 0.45 0.65" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_hyd_barrel_0" type="cylinder" fromto="5.0 0.45 -0.5 5.0 0.45 1.15" size="0.24" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_hyd_barrel_1" type="cylinder" fromto="11.5 0.45 -0.5 11.5 0.45 1.15" size="0.24" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <geom name="arm_right_hyd_barrel_2" type="cylinder" fromto="18.0 0.45 -0.5 18.0 0.45 1.15" size="0.24" material="mat_dark_metal" contype="0" conaffinity="0"/>
+          <body name="rail_right" pos="11.5 0.75 1.6">
+            <inertial pos="0 0 0" mass="12000" diaginertia="2.0e4 3.2e5 3.2e5"/>
+            <joint name="rail_right_slide" type="slide" axis="0 0 1" range="-0.95 0.0" stiffness="1.65e6" damping="8.25e5" springref="0.273"/>
+            <geom name="rail_right_geom" type="box" pos="0 0 0" size="9.5 0.65 0.40" material="mat_rail" contype="1" conaffinity="1"/>
+            <geom name="rail_right_lip" type="box" pos="0 -0.72 0.55" size="9.5 0.12 0.45" material="mat_arm" contype="1" conaffinity="1"/>
+            <geom name="rail_right_piston_0" type="cylinder" fromto="-6.5 -0.30 -1.45 -6.5 -0.30 -0.25" size="0.14" material="mat_chrome" contype="0" conaffinity="0"/>
+            <geom name="rail_right_piston_1" type="cylinder" fromto="0.0 -0.30 -1.45 0.0 -0.30 -0.25" size="0.14" material="mat_chrome" contype="0" conaffinity="0"/>
+            <geom name="rail_right_piston_2" type="cylinder" fromto="6.5 -0.30 -1.45 6.5 -0.30 -0.25" size="0.14" material="mat_chrome" contype="0" conaffinity="0"/>
+          </body>
+        </body>
+      </body>
+    </body>
+
+    <!-- ======================================================================= -->
+    <!-- 6-DOF Free-Body Super Heavy Block 3 Booster (H=72.3 m, D=9.0 m, 33 Eng) -->
+    <!-- ======================================================================= -->
+    <body name="booster" pos="65.0 22.0 410.0">
+      <freejoint name="booster_free"/>
+      <inertial pos="0 0 0" mass="315000" diaginertia="1.12e8 1.12e8 5.60e6"/>
+
+      <!-- Main 304L stainless steel ring-welded tank hull (exact collision cylinder preserved) -->
+      <geom name="booster_hull" type="cylinder" fromto="0 0 -26.0 0 0 41.5" size="4.50" material="mat_steel" contype="1" conaffinity="1"/>
+      <!-- Slotted hot-staging interstage + top steel flange + internal dome -->
+      <geom name="booster_interstage" type="cylinder" fromto="0 0 41.5 0 0 46.3" size="4.53" material="mat_interstage" contype="0" conaffinity="0"/>
+      <geom name="interstage_rim" type="cylinder" fromto="0 0 46.12 0 0 46.35" size="4.58" material="mat_chrome" contype="0" conaffinity="0"/>
+      <geom name="fwd_tank_dome" type="ellipsoid" pos="0 0 41.5" size="4.42 4.42 2.2" material="mat_steel" contype="0" conaffinity="0"/>
+
+      <!-- Aerodynamic +/-X_B COPV Chines & Instrumentation Raceway (clear of +/-Y_B rails) -->
+      <geom name="chine_pos_x" type="capsule" fromto="4.46 0 -24.8 4.46 0 33.5" size="0.34" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="chine_neg_x" type="capsule" fromto="-4.46 0 -24.8 -4.46 0 33.5" size="0.34" material="mat_dark_metal" contype="0" conaffinity="0"/>
+
+      <!-- Aft Engine Skirt & Thermal Protection Bulkhead -->
+      <geom name="engine_skirt" type="cylinder" fromto="0 0 -26.4 0 0 -25.0" size="4.51" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="aft_heatshield" type="cylinder" fromto="0 0 -26.15 0 0 -25.95" size="4.44" material="mat_dark_metal" contype="0" conaffinity="0"/>
+
+      <!-- 33 Raptor 3 Parabolic Bell Nozzles (20 Outer + 10 Middle + 3 Live-Gimbaled Center) -->
+      <geom name="raptor_outer_0" type="mesh" mesh="mesh_raptor_bell" pos="3.760 0.000 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_1" type="mesh" mesh="mesh_raptor_bell" pos="3.576 1.162 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_2" type="mesh" mesh="mesh_raptor_bell" pos="3.042 2.210 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_3" type="mesh" mesh="mesh_raptor_bell" pos="2.210 3.042 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_4" type="mesh" mesh="mesh_raptor_bell" pos="1.162 3.576 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_5" type="mesh" mesh="mesh_raptor_bell" pos="0.000 3.760 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_6" type="mesh" mesh="mesh_raptor_bell" pos="-1.162 3.576 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_7" type="mesh" mesh="mesh_raptor_bell" pos="-2.210 3.042 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_8" type="mesh" mesh="mesh_raptor_bell" pos="-3.042 2.210 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_9" type="mesh" mesh="mesh_raptor_bell" pos="-3.576 1.162 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_10" type="mesh" mesh="mesh_raptor_bell" pos="-3.760 0.000 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_11" type="mesh" mesh="mesh_raptor_bell" pos="-3.576 -1.162 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_12" type="mesh" mesh="mesh_raptor_bell" pos="-3.042 -2.210 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_13" type="mesh" mesh="mesh_raptor_bell" pos="-2.210 -3.042 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_14" type="mesh" mesh="mesh_raptor_bell" pos="-1.162 -3.576 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_15" type="mesh" mesh="mesh_raptor_bell" pos="-0.000 -3.760 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_16" type="mesh" mesh="mesh_raptor_bell" pos="1.162 -3.576 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_17" type="mesh" mesh="mesh_raptor_bell" pos="2.210 -3.042 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_18" type="mesh" mesh="mesh_raptor_bell" pos="3.042 -2.210 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_outer_19" type="mesh" mesh="mesh_raptor_bell" pos="3.576 -1.162 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_0" type="mesh" mesh="mesh_raptor_bell" pos="2.045 0.664 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_1" type="mesh" mesh="mesh_raptor_bell" pos="1.264 1.739 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_2" type="mesh" mesh="mesh_raptor_bell" pos="0.000 2.150 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_3" type="mesh" mesh="mesh_raptor_bell" pos="-1.264 1.739 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_4" type="mesh" mesh="mesh_raptor_bell" pos="-2.045 0.664 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_5" type="mesh" mesh="mesh_raptor_bell" pos="-2.045 -0.664 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_6" type="mesh" mesh="mesh_raptor_bell" pos="-1.264 -1.739 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_7" type="mesh" mesh="mesh_raptor_bell" pos="-0.000 -2.150 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_8" type="mesh" mesh="mesh_raptor_bell" pos="1.264 -1.739 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_mid_9" type="mesh" mesh="mesh_raptor_bell" pos="2.045 -0.664 -26.08" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_center_0" type="mesh" mesh="mesh_raptor_center" pos="0.800 0.000 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_glow_0" type="sphere" pos="0.800 0.000 -27.45" size="0.48" material="mat_nozzle_hot" contype="0" conaffinity="0"/>
+      <geom name="raptor_center_1" type="mesh" mesh="mesh_raptor_center" pos="-0.400 0.693 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_glow_1" type="sphere" pos="-0.400 0.693 -27.45" size="0.48" material="mat_nozzle_hot" contype="0" conaffinity="0"/>
+      <geom name="raptor_center_2" type="mesh" mesh="mesh_raptor_center" pos="-0.400 -0.693 -26.05" material="mat_nozzle" contype="0" conaffinity="0"/>
+      <geom name="raptor_glow_2" type="sphere" pos="-0.400 -0.693 -27.45" size="0.48" material="mat_nozzle_hot" contype="0" conaffinity="0"/>
+
+      <!-- Multi-Layer Dynamic Methalox Plume (ordered inner-to-outer for alpha blending) -->
+      <light name="plume_light" pos="0 0 -30.5" directional="false" diffuse="1.00 0.58 0.18" specular="0.80 0.50 0.20" attenuation="1.0 0.006 0.00016" castshadow="false"/>
+      <geom name="plume_core" type="capsule" fromto="0 0 -27.6 0 0 -39.0" size="1.15" material="mat_plume_core" contype="0" conaffinity="0"/>
+      <geom name="plume_mach_0" type="ellipsoid" pos="0 0 -31.0" size="0.95 0.95 1.7" material="mat_plume_mach" contype="0" conaffinity="0"/>
+      <geom name="plume_mach_1" type="ellipsoid" pos="0 0 -35.5" size="0.82 0.82 1.5" material="mat_plume_mach" contype="0" conaffinity="0"/>
+      <geom name="plume_mach_2" type="ellipsoid" pos="0 0 -40.0" size="0.68 0.68 1.3" material="mat_plume_mach" contype="0" conaffinity="0"/>
+      <geom name="raptor_plume" type="capsule" fromto="0 0 -27.8 0 0 -46.0" size="1.95" material="mat_plume_mid" contype="0" conaffinity="0"/>
+      <geom name="plume_outer" type="capsule" fromto="0 0 -28.0 0 0 -52.0" size="2.85" material="mat_plume_outer" contype="0" conaffinity="0"/>
+
+      <!-- TWO PHYSICAL PROTRUDING CATCH PINS on +/-Y_B axis (100% identical collision capsules!) -->
+      <geom name="pin_left" type="capsule" fromto="0 4.35 37.85 0 5.60 37.85" size="0.35" material="mat_pin" contype="1" conaffinity="1"/>
+      <geom name="pin_right" type="capsule" fromto="0 -4.35 37.85 0 -5.60 37.85" size="0.35" material="mat_pin" contype="1" conaffinity="1"/>
+      <geom name="pin_mount_l" type="box" pos="0 4.52 37.85" size="0.72 0.25 0.85" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="pin_mount_r" type="box" pos="0 -4.52 37.85" size="0.72 0.25 0.85" material="mat_dark_metal" contype="0" conaffinity="0"/>
+
+      <!-- Four Open-Waffle 3D Titanium Grid Fins (radial +/-45 & +/-135 deg) -->
+      <geom name="gridfin_1" type="mesh" mesh="mesh_gridfin" pos="3.182 3.182 40.6" euler="0 0 0.78540" material="mat_gridfin" contype="0" conaffinity="0"/>
+      <geom name="gridfin_act_1" type="cylinder" pos="3.087 3.087 40.6" size="0.52 0.55" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="gridfin_2" type="mesh" mesh="mesh_gridfin" pos="-3.182 3.182 40.6" euler="0 0 2.35619" material="mat_gridfin" contype="0" conaffinity="0"/>
+      <geom name="gridfin_act_2" type="cylinder" pos="-3.087 3.087 40.6" size="0.52 0.55" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="gridfin_3" type="mesh" mesh="mesh_gridfin" pos="3.182 -3.182 40.6" euler="0 0 -0.78540" material="mat_gridfin" contype="0" conaffinity="0"/>
+      <geom name="gridfin_act_3" type="cylinder" pos="3.087 -3.087 40.6" size="0.52 0.55" material="mat_dark_metal" contype="0" conaffinity="0"/>
+      <geom name="gridfin_4" type="mesh" mesh="mesh_gridfin" pos="-3.182 -3.182 40.6" euler="0 0 -2.35619" material="mat_gridfin" contype="0" conaffinity="0"/>
+      <geom name="gridfin_act_4" type="cylinder" pos="-3.087 -3.087 40.6" size="0.52 0.55" material="mat_dark_metal" contype="0" conaffinity="0"/>
+
+      <site name="tvc_gimbal_site" pos="0 0 -26.0" size="0.5"/>
+      <site name="catch_pin_center" pos="0 0 37.5" size="0.5"/>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <position name="act_arm_left" joint="arm_left_hinge" kp="4.0e9" kv="9.0e8" ctrlrange="0.0 0.72"/>
+    <position name="act_arm_right" joint="arm_right_hinge" kp="4.0e9" kv="9.0e8" ctrlrange="-0.72 0.0"/>
+  </actuator>
+</mujoco>

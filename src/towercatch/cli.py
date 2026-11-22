@@ -1,17 +1,21 @@
-"""命令行入口：  uv run towercatch <preflight|run|sweep|plot|cad-sim|drone-sim|...>
+"""命令行入口：  uv run towercatch <preflight|run|sweep|plot|cad-sim|drone-sim|fullscale-6dof|...>
 
-preflight     早期壳体夹持仿真前检查（不需要 MuJoCo）
-run           运行一次早期壳体夹持仿真并写出产物
-sweep         对早期夹持模型单个参数逐值扫描并汇总指标
-plot          从已有壳体夹持运行目录重画图
-cad-sim       运行 CAD 吊绳支脚落轨接载仿真
-drone-sim     运行四旋翼携一级火箭落轨接载仿真
-drone-bench   运行无塔架四旋翼飞控消融与抗扰评测套件
-cad-plot      绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）
-drone-plot    绘制四旋翼携箭追踪、推力与载荷转移图（双导出 PDF + PNG）
-record-cad    录制 CAD 吊绳接载双视角演示视频
-record-drone  录制四旋翼携箭接载双视角演示视频
-record-flight 渲染无塔架飞控测评 3D 空间场景图与对比演示视频
+preflight              早期壳体夹持仿真前检查（不需要 MuJoCo）
+run                    运行一次早期壳体夹持仿真并写出产物
+sweep                  对早期夹持模型单个参数逐值扫描并汇总指标
+plot                   从已有壳体夹持运行目录重画图
+cad-sim                运行 CAD 吊绳支脚落轨接载仿真
+drone-sim              运行四旋翼携一级火箭落轨接载仿真
+drone-bench            运行无塔架四旋翼飞控消融与抗扰评测套件
+cad-plot               绘制 CAD 支脚落轨受力对照图（双导出 PDF + PNG）
+drone-plot             绘制四旋翼携箭追踪、推力与载荷转移图（双导出 PDF + PNG）
+record-cad             录制 CAD 吊绳接载双视角演示视频
+record-drone           录制四旋翼携箭接载双视角演示视频
+record-flight          渲染无塔架飞控测评 3D 空间场景图与对比演示视频
+fullscale-6dof         运行全尺寸 6-DOF 凸优化（LCvx+SCvx）与 MuJoCo 接触仿真
+fullscale-plot         从已保存的全尺寸 6-DOF 运行目录导出 IEEE / 中文论文图
+record-fullscale       从已保存的全尺寸 6-DOF 轨迹离线渲染分镜图与 GIF
+build-fullscale-assets 生成全尺寸 PBR 贴图、STL 精模与 MJCF 到显式输出目录
 
 早期壳体夹持命令支持 --config 与重复的 --set key=value。
 """
@@ -362,6 +366,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--font", default=None, help="可选中文字体路径")
     p.set_defaults(func=_cmd_record_flight)
 
+    from .fullscale.cli import register_fullscale_subcommands
+
+    register_fullscale_subcommands(sub, root / "outputs")
+
     args = parser.parse_args(argv)
     try:
         return args.func(args)
@@ -371,5 +379,17 @@ def main(argv: list[str] | None = None) -> int:
     except ModuleNotFoundError as exc:
         if exc.name == "mujoco":
             print("未安装 mujoco：请先 `uv sync`；或加 --plant toy 仅检查流水线。", file=sys.stderr)
+            return 2
+        if exc.name in ("cvxpy", "clarabel"):
+            print(
+                f"缺少可选依赖 {exc.name}：请运行 `uv sync --extra fullscale` 安装全尺寸凸优化求解器。",
+                file=sys.stderr,
+            )
+            return 2
+        if exc.name == "imageio":
+            print(
+                "缺少可选依赖 imageio：请运行 `uv sync --extra media` 安装 GIF 编码支持。",
+                file=sys.stderr,
+            )
             return 2
         raise

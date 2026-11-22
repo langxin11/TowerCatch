@@ -8,7 +8,19 @@ version = "0.3.0"
 description = "Tower-based rocket capture simulation and compliant control"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = ["mujoco>=4.0.1", "numpy", "scipy", "matplotlib", "pandas", "pyyaml"]
+dependencies = [
+    "mujoco>=4.0.1",
+    "numpy",
+    "scipy",
+    "matplotlib",
+    "pandas",
+    "pyyaml",
+    "pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+fullscale = ["cvxpy>=1.6.0", "clarabel>=0.9.0"]
+media = ["imageio>=2.36.0"]
 
 [project.scripts]
 towercatch = "towercatch.cli:main"
@@ -19,15 +31,29 @@ dev = ["pytest", "ruff"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/towercatch"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"simulation/mjcf/fullscale" = "towercatch/_resources/fullscale"
+
+[tool.hatch.build.targets.sdist.force-include]
+"simulation/mjcf/fullscale" = "simulation/mjcf/fullscale"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = "--strict-markers"
+markers = [
+    "fullscale: full-scale 6-DOF Mechazilla convex guidance and MuJoCo contact tests",
+    "solver: tests requiring optional convex solvers (cvxpy, clarabel)",
+    "render: tests requiring offscreen 3D rendering or media export",
+    "slow: longer-running physics or optimization tests",
+]
 filterwarnings = [
     "ignore:The figure layout has changed to tight:UserWarning",
 ]
 
 [tool.ruff]
 line-length = 110
+target-version = "py312"
 src = ["src", "tests", "scripts", "cad"]
 
 [tool.ruff.lint]

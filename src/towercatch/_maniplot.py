@@ -209,16 +209,133 @@ def _build_fallback():
             out.append(target)
         return out
 
+    def plot_3d_trajectory(
+        ax,
+        trajectories,
+        reference=None,
+        rotation_matrices=None,
+        triad_step: int = 10,
+        triad_scale: float = 1.0,
+        project_xy_z: float | None = None,
+        start_label: str | None = "Start",
+        goal_label: str | None = "Goal",
+        **_kwargs,
+    ) -> None:
+        import numpy as np
+
+        palette = [
+            _FALLBACK_SEMANTIC_COLORS["ours_alt"],
+            _FALLBACK_SEMANTIC_COLORS["ours"],
+            _FALLBACK_XYZ_COLORS["y"],
+            _FALLBACK_XYZ_COLORS["x"],
+        ]
+
+        if isinstance(trajectories, dict):
+            series = [(str(name), np.asarray(pts, dtype=float)) for name, pts in trajectories.items()]
+        else:
+            series = [("Trajectory", np.asarray(trajectories, dtype=float))]
+
+        if reference is not None:
+            ref = np.asarray(reference, dtype=float)
+            ax.plot(
+                ref[:, 0],
+                ref[:, 1],
+                ref[:, 2],
+                color=_FALLBACK_SEMANTIC_COLORS["reference"],
+                linestyle="--",
+                linewidth=1.0,
+                alpha=0.85,
+                label="SCvx Ref",
+            )
+            if project_xy_z is not None:
+                z_proj = np.full(len(ref), float(project_xy_z), dtype=float)
+                ax.plot(
+                    ref[:, 0],
+                    ref[:, 1],
+                    z_proj,
+                    color="#94A3B8",
+                    linestyle=":",
+                    linewidth=0.75,
+                    alpha=0.55,
+                )
+
+        primary_pts = None
+        for idx, (label, pts) in enumerate(series):
+            if pts.ndim != 2 or pts.shape[1] != 3 or len(pts) == 0:
+                continue
+            color = palette[idx % len(palette)]
+            ax.plot(pts[:, 0], pts[:, 1], pts[:, 2], color=color, linewidth=1.45, label=label)
+            if project_xy_z is not None:
+                z_proj = np.full(len(pts), float(project_xy_z), dtype=float)
+                ax.plot(pts[:, 0], pts[:, 1], z_proj, color=color, linewidth=0.8, alpha=0.28)
+            if primary_pts is None:
+                primary_pts = pts
+
+        if primary_pts is not None:
+            ax.scatter(
+                [primary_pts[0, 0]],
+                [primary_pts[0, 1]],
+                [primary_pts[0, 2]],
+                color=_FALLBACK_XYZ_COLORS["y"],
+                s=22,
+                marker="o",
+                label=start_label,
+                zorder=6,
+            )
+            ax.scatter(
+                [primary_pts[-1, 0]],
+                [primary_pts[-1, 1]],
+                [primary_pts[-1, 2]],
+                color=_FALLBACK_SEMANTIC_COLORS["ours"],
+                s=34,
+                marker="*",
+                label=goal_label,
+                zorder=6,
+            )
+
+            if rotation_matrices is not None:
+                rot_arr = np.asarray(rotation_matrices, dtype=float)
+                n_triads = min(len(primary_pts), len(rot_arr))
+                step = max(1, int(triad_step))
+                axis_colors = (
+                    _FALLBACK_XYZ_COLORS["x"],
+                    _FALLBACK_XYZ_COLORS["y"],
+                    _FALLBACK_XYZ_COLORS["z"],
+                )
+                for k in range(0, n_triads, step):
+                    p0 = primary_pts[k]
+                    Rk = rot_arr[k]
+                    for axis_idx, col in enumerate(axis_colors):
+                        p1 = p0 + float(triad_scale) * Rk[:, axis_idx]
+                        ax.plot(
+                            [p0[0], p1[0]],
+                            [p0[1], p1[1]],
+                            [p0[2], p1[2]],
+                            color=col,
+                            linewidth=0.95,
+                            alpha=0.85,
+                        )
+
     return SimpleNamespace(
         XYZ_COLORS=_FALLBACK_XYZ_COLORS,
         SEMANTIC_COLORS=_FALLBACK_SEMANTIC_COLORS,
         PHASE_COLORS=_FALLBACK_PHASE_COLORS,
         use_style=use_style,
+        get_figsize=get_figsize,
         subplots=subplots,
         add_panel_labels=add_panel_labels,
         add_task_phases=add_task_phases,
+        plot_3d_trajectory=plot_3d_trajectory,
         savefig=savefig,
     )
+
+
+def get_fallback_maniplot():
+    """Return a fresh pure-matplotlib fallback object (useful for isolated tests)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    return _build_fallback()
 
 
 @lru_cache(maxsize=1)
@@ -227,6 +344,7 @@ def get_maniplot():
     import matplotlib
 
     matplotlib.use("Agg")
+    fallback = _build_fallback()
     for candidate in (Path.home() / "maniplot", project_root().parent / "maniplot"):
         if (candidate / "maniplot" / "__init__.py").is_file():
             path_str = str(candidate)
@@ -234,8 +352,21 @@ def get_maniplot():
                 sys.path.insert(0, path_str)
             import maniplot as mplt
 
-            return mplt
-    return _build_fallback()
+            required = (
+                "use_style",
+                "get_figsize",
+                "subplots",
+                "add_panel_labels",
+                "add_task_phases",
+                "plot_3d_trajectory",
+                "savefig",
+            )
+            if all(hasattr(mplt, attr) for attr in required):
+                return mplt
+            all_attrs = (*required, "XYZ_COLORS", "SEMANTIC_COLORS", "PHASE_COLORS")
+            attrs = {attr: getattr(mplt, attr, getattr(fallback, attr)) for attr in all_attrs}
+            return SimpleNamespace(**attrs)
+    return fallback
 
 
 def apply_preset(preset: str = DEFAULT_PRESET) -> str:

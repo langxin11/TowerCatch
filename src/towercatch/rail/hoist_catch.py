@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree as ET
 
 import mujoco
@@ -37,7 +39,62 @@ def elem(parent: ET.Element, tag: str, **attrs: str) -> ET.Element:
     return ET.SubElement(parent, tag, attrs)
 
 
-def make_model(dt: float = DT, *, xml_dir: Path | None = None, glb_path: Path | None = None) -> str:
+def resolve_catch_addrs(model: mujoco.MjModel) -> dict[str, Any]:
+    """Resolve catch joints and motors by name for rigid and compliant assemblies."""
+    return {
+        "hinge_qpos": [int(model.jnt_qposadr[model.joint(f"hinge_{s}").id]) for s, _ in SIDES],
+        "hinge_dof": [int(model.jnt_dofadr[model.joint(f"hinge_{s}").id]) for s, _ in SIDES],
+        "hinge_ctrl": [int(model.actuator(f"motor_{s}").id) for s, _ in SIDES],
+        "free_qpos": int(model.jnt_qposadr[model.joint("free").id]),
+        "free_dof": int(model.jnt_dofadr[model.joint("free").id]),
+        "slide_qpos": (
+            [int(model.jnt_qposadr[model.joint(f"rail_slide_{s}").id]) for s, _ in SIDES]
+            if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "rail_slide_left") >= 0
+            else None
+        ),
+        "rotor_ctrl": (
+            [int(model.actuator(f"motor_rotor_{i}").id) for i in range(1, 5)]
+            if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, "motor_rotor_1") >= 0
+            else []
+        ),
+    }
+
+
+def catch_keyframe_qpos(
+    model: mujoco.MjModel,
+    hinge_angle: float,
+    position: Sequence[float] | np.ndarray,
+    *,
+    slide_z: float = 0.0,
+) -> np.ndarray:
+    """Build a full keyframe in compiled joint order, including optional rail slides."""
+    addrs = resolve_catch_addrs(model)
+    qpos = model.qpos0.copy()
+    qpos[addrs["hinge_qpos"]] = hinge_angle
+    if addrs["slide_qpos"] is not None:
+        qpos[addrs["slide_qpos"]] = slide_z
+    free = addrs["free_qpos"]
+    qpos[free : free + 3] = position
+    qpos[free + 3 : free + 7] = [1.0, 0.0, 0.0, 0.0]
+    return qpos
+
+
+def rail_stroke_metrics(df: pd.DataFrame, tail: pd.DataFrame) -> dict[str, list[float]]:
+    """Report positive compression magnitudes from signed slide displacements in mm."""
+    cols = ["rail_slide_l_mm", "rail_slide_r_mm"]
+    return {
+        "rail_peak_stroke_mm": [float(max(0.0, -df[c].min())) for c in cols],
+        "rail_steady_stroke_mm": [float(max(0.0, -tail[c].mean())) for c in cols],
+    }
+
+
+def make_model(
+    dt: float = DT,
+    *,
+    xml_dir: Path | None = None,
+    glb_path: Path | None = None,
+    rail_compliance: bool = False,
+) -> str:
     """Use millimetre CAD dimensions for geometry, SI for MuJoCo dynamics via MjSpec modules."""
     start = (cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM + START_GAP)
     cfg = SceneAssemblyConfig(
@@ -47,17 +104,21 @@ def make_model(dt: float = DT, *, xml_dir: Path | None = None, glb_path: Path | 
         with_booster=True,
         start_pos=start,
         model_name="CAD nominal catch",
+        rail_compliance=rail_compliance,
     )
     xml_str = compose_sim_spec(cfg).to_xml()
     if xml_dir is None:
         return xml_str
+    model = mujoco.MjModel.from_xml_string(xml_str)
+    seated = (cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM)
+    slide_z = -max(0.0, min(cfg.rail_stroke_m, WEIGHT / (2 * cfg.rail_stiffness_Npm)))
     return enrich_scene_xml(
         xml_str,
         xml_dir=xml_dir,
         glb_path=glb_path,
         keyframes=[
-            ("seated", [CLOSED, CLOSED, cad.BOOSTER_X * MM, 0.0, cad.SEATED_BOOSTER_Z * MM, 1, 0, 0, 0]),
-            ("approach", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *start, 1, 0, 0, 0]),
+            ("seated", catch_keyframe_qpos(model, CLOSED, seated, slide_z=slide_z)),
+            ("approach", catch_keyframe_qpos(model, cad.OPEN_ANGLE_RAD, start)),
         ],
     )
 
@@ -132,32 +193,52 @@ def compute_seating_metrics(df: pd.DataFrame, weight: float, hold_start_s: float
     }
 
 
-def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
+def run_hoist_catch(
+    out_dir: Path,
+    dt: float = DT,
+    *,
+    rail_compliance: bool = False,
+    descent_speed_mps: float = DESCENT_SPEED,
+    roll_offset_deg: float = 0.0,
+) -> bool:
     out_dir = Path(out_dir)
     out_dir.mkdir(exist_ok=True, parents=True)
     xml_path = out_dir / "catch.xml"
-    xml_path.write_text(make_model(dt, xml_dir=out_dir), encoding="utf-8")
+    xml_path.write_text(make_model(dt, xml_dir=out_dir, rail_compliance=rail_compliance), encoding="utf-8")
     m = mujoco.MjModel.from_xml_path(str(xml_path))
     d = mujoco.MjData(m)
+    addrs = resolve_catch_addrs(m)
     booster = m.body("booster").id
     feet = [m.geom(f"foot_{s}").id for s, _ in SIDES]
     rail_sites = [m.site(f"rail_frame_{s}").id for s, _ in SIDES]
     tracks = [{m.geom(f"{g}_{s}").id for g in ("seat", "ramp_entry", "ramp_exit")} for s, _ in SIDES]
     ground = m.geom("ground").id
-    d.qpos[:2] = cad.OPEN_ANGLE_RAD
-    d.qvel[4] = -DESCENT_SPEED
+    d.qpos[addrs["hinge_qpos"]] = cad.OPEN_ANGLE_RAD
+    d.qvel[addrs["free_dof"] + 2] = -descent_speed_mps
+    if roll_offset_deg != 0.0:
+        half_roll = np.deg2rad(roll_offset_deg) / 2.0
+        free = addrs["free_qpos"]
+        d.qpos[free + 3 : free + 7] = [np.cos(half_roll), np.sin(half_roll), 0.0, 0.0]
     filter_cfg = load_config().controller.force_filter
     support_filter = OneEuroFilter(filter_cfg)
     ready_since = transfer_at = None
     rows = []
+    # Faster descents reach the seats sooner; finish closing before the feet pass them.
+    close_scale = DESCENT_SPEED / max(DESCENT_SPEED, descent_speed_mps)
+    close_start = CLOSE_START * close_scale
+    close_duration = CLOSE_DURATION * close_scale
     n_steps = round(5 / dt)
     for step in range(n_steps + 1):
         t = step * dt
-        ref = cad.OPEN_ANGLE_RAD + (CLOSED - cad.OPEN_ANGLE_RAD) * smooth((t - CLOSE_START) / CLOSE_DURATION)
-        d.ctrl[:] = np.clip(1650 * (ref - d.qpos[:2]) - 110 * d.qvel[:2], -120, 120)
+        ref = cad.OPEN_ANGLE_RAD + (CLOSED - cad.OPEN_ANGLE_RAD) * smooth((t - close_start) / close_duration)
+        d.ctrl[addrs["hinge_ctrl"]] = np.clip(
+            1650 * (ref - d.qpos[addrs["hinge_qpos"]]) - 110 * d.qvel[addrs["hinge_dof"]], -120, 120
+        )
         # Vertical simulated hoist supports the freely descending mass. Near the
         # seat leave 18% gravity preload, then unload after bilateral contact.
-        gap = d.qpos[4] - cad.SEATED_BOOSTER_Z * MM
+        # mj_step integrates qpos after updating xpos; refresh the latter for this gap.
+        mujoco.mj_kinematics(m, d)
+        gap = d.xpos[booster, 2] - cad.SEATED_BOOSTER_Z * MM
         hoist = WEIGHT * (1 - 0.18 * smooth((0.03 - gap) / 0.03))
         if transfer_at is not None:
             hoist = 0.82 * WEIGHT * (1 - smooth((t - transfer_at) / 0.9))
@@ -177,29 +258,32 @@ def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
             phase = "transfer" if t < transfer_at + 0.9 else "hold"
         elif min(force) > 0:
             phase = "seating"
-        elif t < CLOSE_START:
+        elif t < close_start:
             phase = "approach"
-        elif t < CLOSE_START + CLOSE_DURATION:
+        elif t < close_start + close_duration:
             phase = "closing"
         else:
             phase = "descent"
         rows.append(
             [
                 t,
-                *d.qpos[:2],
+                *d.qpos[addrs["hinge_qpos"]],
                 *d.xpos[booster],
                 *d.xquat[booster],
                 *force,
                 hoist,
                 phase,
                 grounded,
-                d.qvel[4],
-                *d.ctrl,
+                d.qvel[addrs["free_dof"] + 2],
+                *d.ctrl[addrs["hinge_ctrl"]],
                 *filtered,
                 *rail_force.ravel(),
                 *rail_friction.ravel(),
             ]
         )
+        if addrs["slide_qpos"] is not None:
+            # Physical joint displacement: negative values mean rail compression.
+            rows[-1].extend(d.qpos[addrs["slide_qpos"]] * 1000.0)
         if step < n_steps:
             mujoco.mj_step(m, d)
     columns = (
@@ -212,6 +296,8 @@ def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
         for side in ("l", "r")
         for axis in "xyz"
     ]
+    if addrs["slide_qpos"] is not None:
+        columns += ["rail_slide_l_mm", "rail_slide_r_mm"]
     df = pd.DataFrame(rows, columns=columns)
     df.to_csv(out_dir / "trajectory.csv", index=False)
     tail = df[df.t >= 4]
@@ -230,6 +316,9 @@ def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
     )
     summary = dict(
         held=bool(held),
+        rail_compliance_enabled=bool(rail_compliance),
+        descent_speed_mps=float(descent_speed_mps),
+        roll_offset_deg=float(roll_offset_deg),
         weight_N=WEIGHT,
         bilateral_contact_s=(float(first.t.iloc[0]) if len(first) else None),
         transfer_start_s=transfer_at,
@@ -248,6 +337,8 @@ def run_hoist_catch(out_dir: Path, dt: float = DT) -> bool:
         mujoco_version=mujoco.__version__,
     )
     summary.update(compute_seating_metrics(df, WEIGHT, 4.0))
+    if addrs["slide_qpos"] is not None:
+        summary.update(rail_stroke_metrics(df, tail))
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return held

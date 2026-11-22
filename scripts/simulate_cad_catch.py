@@ -54,8 +54,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "cad_demo")
     parser.add_argument("--dt", type=float, choices=(0.0005, 0.001, 0.002), default=DT)
+    parser.add_argument("--rail-compliance", action="store_true")
+    parser.add_argument("--descent-speed", type=float, default=0.2)
+    parser.add_argument("--roll-offset-deg", type=float, default=0.0)
     args = parser.parse_args()
-    return 0 if run(args.out, args.dt) else 1
+    return 0 if run_hoist_catch(
+        args.out,
+        args.dt,
+        rail_compliance=args.rail_compliance,
+        descent_speed_mps=args.descent_speed,
+        roll_offset_deg=args.roll_offset_deg,
+    ) else 1
 
 
 if __name__ == "__main__":

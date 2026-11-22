@@ -51,6 +51,10 @@ class SceneAssemblyConfig:
     drone_mass: float = DRONE_MASS
     start_pos: tuple[float, float, float] = (0.0, 0.0, 2.5)
     model_name: str = "TowerCatch Modular Scene"
+    rail_compliance: bool = False
+    rail_stroke_m: float = 0.025
+    rail_stiffness_Npm: float = 12000.0
+    rail_damping_Nsm: float = 440.0
 
 
 def make_arena_spec(
@@ -142,7 +146,13 @@ def make_arena_spec(
     return mujoco.MjSpec.from_string(ET.tostring(root, encoding="unicode"))
 
 
-def make_tower_spec() -> mujoco.MjSpec:
+def make_tower_spec(
+    *,
+    rail_compliance: bool = False,
+    rail_stroke_m: float = 0.025,
+    rail_stiffness_Npm: float = 12000.0,
+    rail_damping_Nsm: float = 440.0,
+) -> mujoco.MjSpec:
     """Build an independent MjSpec submodule for the dual catch arms, rails, and buffers."""
     from .rail import geometry as cad
 
@@ -188,10 +198,24 @@ def make_tower_spec() -> mujoco.MjSpec:
             damping="1",
             armature=".02",
         )
-        ET.SubElement(arm, "inertial", pos=".72 0 0", mass="5", diaginertia=".012 .88 .88")
-        ET.SubElement(actuators, "motor", name=f"motor_{side}", joint=f"hinge_{side}", ctrlrange="-120 120")
         ET.SubElement(
-            arm,
+            arm, "inertial", pos=".72 0 0", mass="4.4" if rail_compliance else "5",
+            diaginertia=".012 .88 .88",
+        )
+        ET.SubElement(actuators, "motor", name=f"motor_{side}", joint=f"hinge_{side}", ctrlrange="-120 120")
+        rail = arm
+        if rail_compliance:
+            rail = ET.SubElement(arm, "body", name=f"rail_carriage_{side}", pos="0 0 0")
+            ET.SubElement(
+                rail, "inertial", pos=_mm((middle, 0, top - 6)), mass=".6", diaginertia=".008 .018 .012",
+            )
+            ET.SubElement(
+                rail, "joint", name=f"rail_slide_{side}", type="slide", axis="0 0 1",
+                limited="true", range=_vec((-rail_stroke_m, 0)), stiffness=str(rail_stiffness_Npm),
+                damping=str(rail_damping_Nsm), springref="0", armature=".02",
+            )
+        ET.SubElement(
+            rail,
             "site",
             name=f"rail_frame_{side}",
             pos=_mm((middle, 0, top)),
@@ -199,7 +223,7 @@ def make_tower_spec() -> mujoco.MjSpec:
             size="0.003",
         )
         ET.SubElement(
-            arm,
+            rail,
             "geom",
             name=f"seat_{side}",
             type="box",
@@ -223,7 +247,7 @@ def make_tower_spec() -> mujoco.MjSpec:
                 )
             ]
             ET.SubElement(assets, "mesh", name=name, vertex=_mm(np.ravel(vertices)))
-            ET.SubElement(arm, "geom", name=name, type="mesh", mesh=name, material="tower_ramp_ochre")
+            ET.SubElement(rail, "geom", name=name, type="mesh", mesh=name, material="tower_ramp_ochre")
 
         vertices = []
         for x in (middle - 250, middle + 250):
@@ -508,7 +532,13 @@ def compose_sim_spec(cfg: SceneAssemblyConfig) -> mujoco.MjSpec:
         model_name=cfg.model_name,
     )
     if cfg.with_tower:
-        attach_submodule(arena, make_tower_spec(), "tower", "tower_mount")
+        tower = make_tower_spec(
+            rail_compliance=cfg.rail_compliance,
+            rail_stroke_m=cfg.rail_stroke_m,
+            rail_stiffness_Npm=cfg.rail_stiffness_Npm,
+            rail_damping_Nsm=cfg.rail_damping_Nsm,
+        )
+        attach_submodule(arena, tower, "tower", "tower_mount")
 
     if cfg.with_booster:
         booster = make_booster_spec(mass=cfg.booster_mass, collide=cfg.with_tower)

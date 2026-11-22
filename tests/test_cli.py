@@ -109,6 +109,41 @@ def test_rail_subcommands_help(subcmd, capsys):
     assert subcmd in capsys.readouterr().out
 
 
+def test_cad_sim_forwards_capture_options(monkeypatch, tmp_path):
+    from towercatch.rail import hoist_catch
+
+    calls = []
+    monkeypatch.setattr(
+        hoist_catch, "run_hoist_catch", lambda *args, **kwargs: calls.append((args, kwargs)) or True,
+    )
+    assert main([
+        "cad-sim", "--out", str(tmp_path), "--dt", "0.002", "--rail-compliance",
+        "--descent-speed", "0.35", "--roll-offset-deg", "1.5",
+    ]) == 0
+    assert calls == [((tmp_path, 0.002), {
+        "rail_compliance": True, "descent_speed_mps": 0.35, "roll_offset_deg": 1.5,
+    })]
+
+
+@pytest.mark.parametrize("compensator", ["none", "adaptive", "dob"])
+def test_drone_sim_forwards_flight_options(monkeypatch, tmp_path, compensator):
+    from towercatch.rail import drone_catch
+
+    calls = []
+    monkeypatch.setattr(
+        drone_catch, "run_drone_catch", lambda *args, **kwargs: calls.append((args, kwargs)) or True,
+    )
+    assert main([
+        "drone-sim", "--out", str(tmp_path), "--dt", "0.0005", "--rail-compliance",
+        "--compensator", compensator, "--disturbed", "--motor-tau", "0.05",
+        "--planner", "convex", "--max-tilt-deg", "10", "--keepout-x", "1.2",
+    ]) == 0
+    assert calls == [((tmp_path, 0.0005), {
+        "planner": "convex", "max_tilt_deg": 10.0, "keepout_x_m": 1.2,
+        "rail_compliance": True, "compensator": compensator, "disturbed": True, "motor_tau_s": 0.05,
+    })]
+
+
 def test_cad_plot_cli(tmp_path):
     csv_path = tmp_path / "trajectory.csv"
     out_png = tmp_path / "forces.png"

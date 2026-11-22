@@ -79,6 +79,10 @@ def main() -> int:
     parser.add_argument("--planner", choices=("min-snap", "convex"), default="min-snap")
     parser.add_argument("--max-tilt-deg", type=float, default=12.0)
     parser.add_argument("--keepout-x", type=float, default=1.18)
+    parser.add_argument("--rail-compliance", action="store_true")
+    parser.add_argument("--compensator", choices=("none", "adaptive", "dob"), default="none")
+    parser.add_argument("--disturbed", action="store_true")
+    parser.add_argument("--motor-tau", type=float, default=0.0)
     args = parser.parse_args()
     return 0 if run(
         args.out,
@@ -86,6 +90,10 @@ def main() -> int:
         planner=args.planner,
         max_tilt_deg=args.max_tilt_deg,
         keepout_x_m=args.keepout_x,
+        rail_compliance=args.rail_compliance,
+        compensator=args.compensator,
+        disturbed=args.disturbed,
+        motor_tau_s=args.motor_tau,
     ) else 1
 
 

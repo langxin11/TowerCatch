@@ -13,6 +13,7 @@ from ..config import load_config
 from ..filters import OneEuroFilter
 from ..modules import SceneAssemblyConfig, compose_sim_spec, enrich_scene_xml
 from ..flight import (
+    BOOSTER_MASS,
     DISK_RADIUS,
     DRONE_MASS,
     DRONE_Z,
@@ -25,6 +26,8 @@ from ..flight import (
     MIXER_INV,
     ROTOR_DRAG_COEFF,
     YAW_LEVERS,
+    DisturbanceCompensator,
+    FlightControllerSpec,
     apply_rotor_drag,
     composite_inertia,
     flatness_feedforward,
@@ -34,14 +37,18 @@ from ..flight import (
     unit_with_derivs,
     vee,
 )
+from ..flight.benchmark import wind_wrench
 from . import geometry as cad
 from .geometry import MM, SIDES
 from .hoist_catch import (
     CLOSED,
     CLOSE_DURATION,
     DT,
+    catch_keyframe_qpos,
     compute_seating_metrics,
     contact_loads,
+    rail_stroke_metrics,
+    resolve_catch_addrs,
     smooth,
 )
 
@@ -108,6 +115,8 @@ def make_drone_model(
     xml_dir: Path | None = None,
     glb_path: Path | None = None,
     start_pos: np.ndarray | None = None,
+    rail_compliance: bool = False,
+    booster_mass: float = BOOSTER_MASS,
 ) -> str:
     """Compose the tower + booster + quadrotor capture scene via modular MjSpec."""
     start_pos = START if start_pos is None else np.asarray(start_pos, dtype=float)
@@ -118,18 +127,24 @@ def make_drone_model(
         with_booster=True,
         start_pos=tuple(start_pos.tolist()),
         model_name="Quadrotor CAD catch",
+        rail_compliance=rail_compliance,
+        booster_mass=booster_mass,
     )
     xml_str = compose_sim_spec(cfg).to_xml()
     if xml_dir is None:
         return xml_str
+    model = mujoco.MjModel.from_xml_string(xml_str)
+    slide_z = -max(
+        0.0, min(cfg.rail_stroke_m, (booster_mass + DRONE_MASS) * 9.81 / (2 * cfg.rail_stiffness_Npm))
+    )
     return enrich_scene_xml(
         xml_str,
         xml_dir=xml_dir,
         glb_path=glb_path,
         keyframes=[
-            ("seated", [CLOSED, CLOSED, *SEAT, 1, 0, 0, 0]),
-            ("hover", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *STATION, 1, 0, 0, 0]),
-            ("approach", [cad.OPEN_ANGLE_RAD, cad.OPEN_ANGLE_RAD, *start_pos, 1, 0, 0, 0]),
+            ("seated", catch_keyframe_qpos(model, CLOSED, SEAT, slide_z=slide_z)),
+            ("hover", catch_keyframe_qpos(model, cad.OPEN_ANGLE_RAD, STATION)),
+            ("approach", catch_keyframe_qpos(model, cad.OPEN_ANGLE_RAD, start_pos)),
         ],
     )
 
@@ -156,9 +171,19 @@ def run_drone_catch(
     keepout_x_m: float = 1.18,
     start_offset_m: tuple[float, float, float] | None = None,
     init_vel_mps: tuple[float, float, float] | None = None,
+    rail_compliance: bool = False,
+    compensator: str = "none",
+    disturbed: bool = False,
+    motor_tau_s: float = 0.0,
 ) -> bool:
     if planner not in ("min-snap", "convex"):
         raise ValueError("planner must be 'min-snap' or 'convex'")
+    comp = DisturbanceCompensator(compensator)
+    if not np.isfinite(motor_tau_s) or motor_tau_s < 0.0:
+        raise ValueError("motor_tau_s must be finite and >= 0.0")
+    ctrl_spec = FlightControllerSpec(
+        assumed_booster_mass=BOOSTER_MASS if disturbed else None, compensator=compensator
+    )
     start_pos = START.copy() if start_offset_m is None else SEAT + np.asarray(start_offset_m, dtype=float)
     convex_traj = None
     if planner == "convex":
@@ -177,11 +202,22 @@ def run_drone_catch(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     xml = out_dir / "catch.xml"
-    xml.write_text(make_drone_model(dt, xml_dir=out_dir, start_pos=start_pos), encoding="utf-8")
+    xml.write_text(
+        make_drone_model(
+            dt,
+            xml_dir=out_dir,
+            start_pos=start_pos,
+            rail_compliance=rail_compliance,
+            booster_mass=1.12 * BOOSTER_MASS if disturbed else BOOSTER_MASS,
+        ),
+        encoding="utf-8",
+    )
     model = mujoco.MjModel.from_xml_path(str(xml))
     data = mujoco.MjData(model)
+    addrs = resolve_catch_addrs(model)
+    free_dof = addrs["free_dof"]
+    rotor_ctrl = addrs["rotor_ctrl"]
     if init_vel_mps is not None:
-        free_dof = int(model.jnt_dofadr[model.joint("free").id])
         data.qvel[free_dof : free_dof + 3] = np.asarray(init_vel_mps, dtype=float)
     booster = model.body("booster").id
     drone = model.body("drone").id
@@ -196,7 +232,9 @@ def run_drone_catch(
     cfg = load_config().controller.force_filter
     support_filter = OneEuroFilter(cfg)
     close_at = hover_since = descent_at = ready_since = transfer_at = release_thrust = None
-    data.qpos[:2] = cad.OPEN_ANGLE_RAD
+    data.qpos[addrs["hinge_qpos"]] = cad.OPEN_ANGLE_RAD
+    last_force = np.zeros(len(SIDES))
+    rotor_state = None
     rows = []
     com_positions = []
     steps = round(DURATION / dt)
@@ -206,13 +244,19 @@ def run_drone_catch(
         mujoco.mj_forward(model, data)
         rot = data.xmat[booster].reshape(3, 3)
         com_pos = data.xpos[booster] + rot @ offset - offset
-        com_vel = data.qvel[2:5] + rot @ np.cross(data.qvel[5:8], offset)
-        apply_rotor_drag(model, data, booster, mass, com_vel)
+        com_vel = data.qvel[free_dof : free_dof + 3] + rot @ np.cross(
+            data.qvel[free_dof + 3 : free_dof + 6], offset
+        )
+        # Wind acts during powered flight; remove it for transfer and unpowered hold.
+        extra_force, extra_torque = wind_wrench(t) if disturbed and transfer_at is None else (None, None)
+        apply_rotor_drag(
+            model, data, booster, mass, com_vel, extra_force=extra_force, extra_torque=extra_torque
+        )
         if close_at is None and t >= APPROACH_DURATION:
             # Require a measured stable hover above the seats before moving the arms.
             at_station = (
                 np.linalg.norm(data.xpos[booster] - STATION) < 0.018
-                and np.linalg.norm(data.qvel[2:5]) < 0.025
+                and np.linalg.norm(data.qvel[free_dof : free_dof + 3]) < 0.025
                 and data.xmat[booster, 8] > np.cos(np.deg2rad(1.0))
             )
             if at_station:
@@ -221,17 +265,27 @@ def run_drone_catch(
                     close_at = t
             else:
                 hover_since = None
-        if close_at is not None and descent_at is None and np.max(np.abs(data.qpos[:2] - CLOSED)) < 0.003:
+        if (
+            close_at is not None
+            and descent_at is None
+            and np.max(np.abs(data.qpos[addrs["hinge_qpos"]] - CLOSED)) < 0.003
+        ):
             descent_at = t
         progress = 0.0 if close_at is None else (t - close_at) / CLOSE_DURATION
         angle = cad.OPEN_ANGLE_RAD + (CLOSED - cad.OPEN_ANGLE_RAD) * smooth(progress)
-        data.ctrl[:2] = np.clip(1650 * (angle - data.qpos[:2]) - 110 * data.qvel[:2], -120, 120)
+        data.ctrl[addrs["hinge_ctrl"]] = np.clip(
+            1650 * (angle - data.qpos[addrs["hinge_qpos"]]) - 110 * data.qvel[addrs["hinge_dof"]],
+            -120,
+            120,
+        )
         if convex_traj is not None and descent_at is None:
             target, velocity, acceleration, jerk, snap = convex_traj.eval(t)
         else:
             target, velocity, acceleration, jerk, snap = reference(t, descent_at, start_pos=start_pos)
         if transfer_at is None:
-            data.ctrl[2:] = flight_control(
+            # Freeze wrench estimation on contact so rail support is not learned as a disturbance.
+            comp_dt = dt if (step > 0 and max(last_force) <= 1.0) else 0.0
+            thrust_cmd = flight_control(
                 data,
                 booster,
                 mass,
@@ -242,18 +296,36 @@ def run_drone_catch(
                 jerk,
                 snap,
                 model=model,
+                dt=comp_dt if compensator != "none" else 0.0,
+                compensator=comp if compensator != "none" else None,
+                spec=ctrl_spec,
+                level_attitude=compensator != "none" and max(last_force) > 1.0,
             )
         else:
-            data.ctrl[2:] = release_thrust * (1 - smooth((t - transfer_at) / TRANSFER_DURATION))
+            thrust_cmd = release_thrust * (1 - smooth((t - transfer_at) / TRANSFER_DURATION))
+        if motor_tau_s > 0.0:
+            if rotor_state is None:
+                rotor_state = thrust_cmd.copy()
+            else:
+                rotor_state += min(1.0, dt / motor_tau_s) * (thrust_cmd - rotor_state)
+            rotor_state = np.clip(rotor_state, 0.0, MAX_ROTOR_N)
+            # Disarm after the thrust ramp, leaving an exactly unpowered hold.
+            if transfer_at is not None and t >= transfer_at + TRANSFER_DURATION:
+                rotor_state.fill(0.0)
+            data.ctrl[rotor_ctrl] = rotor_state
+        else:
+            data.ctrl[rotor_ctrl] = thrust_cmd
         mujoco.mj_forward(model, data)
         force, rail_force, friction, grounded = contact_loads(model, data, feet, tracks, sites, ground)
+        # Latch touchdown through brief unloading so rail impulses cannot restart adaptation.
+        last_force = np.maximum(last_force, force)
         filtered = support_filter.update(force, dt)
         if transfer_at is None:
             if min(force) > 2.0 and min(filtered) > 2.0:
                 ready_since = t if ready_since is None else ready_since
                 if t - ready_since >= 0.15:
                     transfer_at = t
-                    release_thrust = data.ctrl[2:].copy()
+                    release_thrust = data.ctrl[rotor_ctrl].copy()
             else:
                 ready_since = None
         if transfer_at is not None:
@@ -272,24 +344,27 @@ def run_drone_catch(
         rows.append(
             [
                 t,
-                *data.qpos[:2],
+                *data.qpos[addrs["hinge_qpos"]],
                 *data.xpos[booster],
                 *data.xquat[booster],
                 *force,
                 0.0,
                 phase,
                 grounded,
-                data.qvel[4],
-                *data.ctrl[:2],
+                data.qvel[free_dof + 2],
+                *data.ctrl[addrs["hinge_ctrl"]],
                 *filtered,
                 *rail_force.ravel(),
                 *friction.ravel(),
                 *data.xpos[drone],
                 *target,
-                sum(data.actuator_force[2:]),
-                *data.actuator_force[2:],
+                sum(data.actuator_force[rotor_ctrl]),
+                *data.actuator_force[rotor_ctrl],
             ]
         )
+        if addrs["slide_qpos"] is not None:
+            # Physical joint displacement: negative values mean rail compression.
+            rows[-1].extend(data.qpos[addrs["slide_qpos"]] * 1000.0)
         if step < steps:
             mujoco.mj_step(model, data)
     columns = (
@@ -297,8 +372,19 @@ def run_drone_catch(
         "rocket_vz tau_l tau_r filtered_support_l_N filtered_support_r_N"
     ).split()
     columns += CONTACT_COLS + "drone_x drone_y drone_z ref_x ref_y ref_z drone_thrust_N".split()
-    columns += [f"rotor_{i}_N" for i in range(1, 5)]
+    rotor_cols = [f"rotor_{i}_N" for i in range(1, 5)]
+    columns += rotor_cols
+    if addrs["slide_qpos"] is not None:
+        columns += ["rail_slide_l_mm", "rail_slide_r_mm"]
     df = pd.DataFrame(rows, columns=columns)
+    run_settings = dict(
+        rail_compliance_enabled=bool(rail_compliance),
+        compensator_mode=compensator,
+        disturbed=bool(disturbed),
+        motor_tau_s=float(motor_tau_s),
+    )
+    for name, value in run_settings.items():
+        df[name] = value
     df.to_csv(out_dir / "trajectory.csv", index=False)
     first = df[(df.support_l_N > 1) & (df.support_r_N > 1)]
     bilateral = float(first.t.iloc[0]) if len(first) else None
@@ -353,15 +439,18 @@ def run_drone_catch(
         and touchdown_speed < 0.07
         and max_tilt is not None
         and max_tilt < 0.1
-        and xy_error < 0.035
-        and z_error < 0.02
+        # Flight control tracks the shifted COM; retain body-origin errors as diagnostics.
+        and com_xy_error < 0.035
+        and com_z_error < 0.02
         and center_error < 0.012
     )
     summary = dict(
         held=bool(held),
+        **run_settings,
         trajectory_profile="minimum_snap_7th_order" if planner == "min-snap" else "convex_socp_approach",
         planner_mode=planner,
         controller_prototype="drag_flat_se3",
+        flight_tracking_frame="shifted_com",
         rotor_drag_coeff_inv_s=float(ROTOR_DRAG_COEFF),
         composite_inertia_kgm2=[float(x) for x in inertia],
         booster_mass_kg=float(model.body_mass[booster]),
@@ -398,13 +487,15 @@ def run_drone_catch(
         final_thrust_N=float(df.drone_thrust_N.iloc[-1]),
         peak_support_N=df[["support_l_N", "support_r_N"]].max().tolist(),
         rotor_limit_N=MAX_ROTOR_N,
-        peak_rotor_thrust_N=float(df[columns[-4:]].max().max()),
+        peak_rotor_thrust_N=float(df[rotor_cols].max().max()),
         ground_contact=bool(df.ground_contact.any()),
         mujoco_version=mujoco.__version__,
     )
     if convex_traj is not None:
         summary["convex_guidance"] = convex_traj.summary_dict()
     summary.update(compute_seating_metrics(df, weight, HOLD_WINDOW))
+    if addrs["slide_qpos"] is not None:
+        summary.update(rail_stroke_metrics(df, hold))
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return bool(held)

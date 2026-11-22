@@ -425,7 +425,7 @@ def record_drone_frames(
     angles = rotor_angles(rows)
     phys_root = source.getroot()
     rail_arm = phys_root.find(".//body[@name='arm_left']")
-    rail = rail_arm.find("site[@name='rail_frame_left']")
+    rail = rail_arm.find(".//site[@name='rail_frame_left']")
     arm_z = float(_body_pos_attr(phys_root, "arm_left").split()[2])
     rail_z = arm_z + float(rail.attrib["pos"].split()[2])
     capture_xy = rows[["ref_x", "ref_y"]].iloc[-1].to_numpy()

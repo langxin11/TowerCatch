@@ -1,10 +1,28 @@
 # TowerCatch
 
-TowerCatch 是一套塔式助推器回收台架的简化模型。目前主要调整 CAD 装配，检查抱臂张开时的间隙，以及助推器落座时承力接头和顶轨的配合。
+TowerCatch 是一套面向塔式火箭回收的完整研究与仿真仓库，按**“全尺寸原型机理与 6-DOF 凸优化仿真 → 桌面级缩比验证机（无人机 + 一级助推器 + 塔架抱臂）”**两阶段主线组织：
+
+| 研究阶段 | 核心内容 | 入口与快速开始 |
+| :--- | :--- | :--- |
+| **阶段一：全尺寸原型调研与 6-DOF 仿真（`fullscale`）** | SpaceX OLIT/Mechazilla 实现原理、参数与 1:50 Froude 映射、Flight 4–15 复盘、**LCvx + 14 维 6-DOF SCvx 回收轨迹凸优化**及 MuJoCo 4.0 双挂耳缓冲接触 | [全尺寸主线说明](docs/fullscale/README.md) · [6-DOF 凸优化与接触指南](docs/fullscale/04_6dof_convex_mujoco_guide.md) · [模型口径边界](docs/fullscale/model_boundaries.md) |
+| **阶段二：桌面级缩比验证机（`cad` + `flight` + `rail`）** | 参数化 CAD 总装（塔高 3650 mm、轨面 2737.5 mm）、四旋翼 $\mathrm{SE}(3)$ 携一级火箭进近与塔架双抱臂支脚落轨接载 | [下方设计总览与组会演示](#查看当前设计) · [CAD 装配说明](docs/02_cad_assembly.md) · [落轨与四旋翼动力学](docs/03_rail_and_drone_dynamics.md) |
+| **缩比理论与硬件参考** | 多体接触力学推导、Froude 缩比边界与实体台架候选规格 | [05 理论与缩比](docs/05_theory_and_scaling.md) · [06 实体台架参考](docs/06_hardware_bench_spec.md) |
+| **历史基线归档（`legacy_shell_clamp`）** | 早期侧向壳体摩擦夹持与主动导纳控制对照模型 | [早期夹持归档](docs/legacy_shell_clamp/README.md) |
+
+## 阶段一：全尺寸 6-DOF 凸优化与 MuJoCo 4.0 接触仿真
+
+全尺寸模块位于 `src/towercatch/fullscale/`（场景资产位于 `simulation/mjcf/fullscale/`），实现 72.3 m Super Heavy Block 3 在三维沿海横风下的两阶段凸优化回收制导（LCvx 热启动 + 14 维 6-DOF SCvx）与 146 m OLIT 双挂耳缓冲滑轨接触仿真。所有本地运行产物输出至被 `.gitignore` 忽略的 `outputs/fullscale/`：
+
+```powershell
+uv sync --locked --extra fullscale --extra media
+uv run towercatch fullscale-6dof
+uv run towercatch fullscale-plot --preset both
+uv run towercatch record-fullscale --require-render
+```
 
 ## 查看当前设计
 
-两根抱臂装在包塔滑架上。助推器两侧各有一个径向支架与向下的 Ø28 平底圆柱支脚组成的承力接头，落座时由臂顶的轨面承托。臂内侧的弧形缓冲盒与箭体侧壁相切。当前模型的塔高为 3650 mm，轨面高为 2737.5 mm。
+桌面级缩比验证机采用参数化 CAD 总装，两根抱臂装在包塔滑架上。助推器两侧各有一个径向支架与向下的 Ø28 平底圆柱支脚组成的承力接头，落座时由臂顶的轨面承托。臂内侧的弧形缓冲盒与箭体侧壁相切。当前模型的塔高为 3650 mm，轨面高为 2737.5 mm。
 
 <img src="cad/exports/catch_detail.png" width="540" alt="接头局部的落座装配，两侧承力接头搭在轨面上，缓冲盒与壳体相切。">
 
@@ -74,8 +92,9 @@ uv run towercatch record-cad
 ```powershell
 uv sync --locked
 uv run python scripts/verify_all.py
+uv run python scripts/verify_all.py --profile full --render required --strict
 uv run towercatch preflight
 uv run towercatch run
 ```
 
-`verify_all.py` 按顺序执行全仓 Ruff 检查、Preflight 自检、全套 Pytest 回归测试（含壳体夹持、CAD 支脚落轨与四旋翼接载）以及闭环冒烟。单次 `towercatch run` 在 `outputs/` 下生成时序数据 `timeseries.csv`、参数、摘要和曲线，运行结果保留在本机。其他设计说明和资料见[文档索引](docs/README.md)与[参考来源](references/SOURCES.md)。
+`verify_all.py` 默认（`--profile core`）执行全仓 Ruff 检查、Preflight 自检、核心 Pytest 回归测试与闭环冒烟；加 `--profile full --render required --strict` 将同步校验全尺寸 6-DOF 凸优化与接触测试、绘图回退、渲染与文档完整性。单次 `towercatch run` 在 `outputs/` 下生成时序数据 `timeseries.csv`、参数、摘要和曲线，运行结果保留在本机。其他设计说明和资料见[文档索引](docs/README.md)与[参考来源](references/SOURCES.md)。

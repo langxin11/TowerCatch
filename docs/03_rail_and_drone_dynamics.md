@@ -258,7 +258,7 @@ $$
 
 ## 可插拔 `MjSpec` 子模块拼装与双构型自由飞行评测（`modules` 与 `flight`）
 
-全仓 MuJoCo 仿真场景已统一收敛为 [`src/towercatch/modules.py`](../src/towercatch/modules.py) 中的四套可插拔 `mujoco.MjSpec` 子模块，可通过 `SceneAssemblyConfig` 与 `compose_sim_spec` 自由插拔组合：
+桌面级缩比验证机主线（`rail` 与 `flight`）的 MuJoCo 仿真场景已统一收敛为 [`src/towercatch/modules.py`](../src/towercatch/modules.py) 中的四套可插拔 `mujoco.MjSpec` 子模块，可通过 `SceneAssemblyConfig` 与 `compose_sim_spec` 自由插拔组合（阶段一全尺寸 6-DOF 场景独立定义于 [`simulation/mjcf/fullscale/mechazilla_scene.xml`](../simulation/mjcf/fullscale/mechazilla_scene.xml)）：
 - **`make_arena_spec`（场地底座）**：地坪几何、`tower_mount` 塔架挂点与 `craft_spawn` 飞行器生成挂点；
 - **`make_tower_spec`（塔架双臂）**：左右抱臂、铰链限位、电机、导坡斜坡、顶轨平面与弧形侧缓冲垫；
 - **`make_booster_spec`（一级箭体）**：`12.0 kg`、`2.0 m` 箭体壳体、可选双侧捕获支脚与顶部 `drone_mount` 接口；

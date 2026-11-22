@@ -1,0 +1,180 @@
+{
+  "source": {
+    "platform": "google_drive",
+    "folder_name": "spacex-mechazilla",
+    "folder_id": "1h6SRKUzFChJCUMdkcXaDDIqQuA9bS4_s",
+    "merged_at": "2026-11-22",
+    "target_branch": "feat/unify-spacex-mechazilla",
+    "base_commit": "5ec8898"
+  },
+  "files": [
+    {
+      "source_path": "README.md",
+      "drive_id": "1U4WbFLIDd4eTHHfQo2mG98Lcb9-iwcib",
+      "sha256": "6681a741ded453dd36a563927439de36e622fefd8a8983ae2ad7cc838a71de1a",
+      "action": "migrated_doc",
+      "targets": ["docs/fullscale/README.md", "README.md"]
+    },
+    {
+      "source_path": "docs/01_implementation_architecture.md",
+      "drive_id": "1ajtsXcx0I1_PAclR9uGlVT2oC6rX9X3T",
+      "sha256": "ce907485218e39d5734dc3c1d74ff85877ea5fea876012bc1c9c0d5ba2ce715f",
+      "action": "migrated_doc",
+      "targets": ["docs/fullscale/01_implementation_architecture.md"]
+    },
+    {
+      "source_path": "docs/02_parameters_reference.md",
+      "drive_id": "1NOKJ502EqqpH9K13P0sZUORvMmPT29HU",
+      "sha256": "e52cadbb8103793daeeda38abd4b27a8498fc81b027f40ac8cea3e6e33e94b5a",
+      "action": "migrated_doc",
+      "targets": ["docs/fullscale/02_parameters_reference.md"]
+    },
+    {
+      "source_path": "docs/03_flight_history_and_issues.md",
+      "drive_id": "15jS0xlFPWSX9NvJuaQT8exdKz-zI4Nt7",
+      "sha256": "51a39ba2665d00b73a30b5d0fbcfab6a4b02d0547730ca8c22d9a023d9ac9830",
+      "action": "migrated_doc",
+      "targets": ["docs/fullscale/03_flight_history_and_issues.md"]
+    },
+    {
+      "source_path": "docs/04_6dof_convex_mujoco_guide.md",
+      "drive_id": "14-NjUbq5FVQ4P3yIp6X7Z1ww1J9GKsvm",
+      "sha256": "1926de17ffa5c8cea4ebe1dcc1a15daf96e6f5c1246086d760b14643303eccfb",
+      "action": "migrated_doc",
+      "targets": ["docs/fullscale/04_6dof_convex_mujoco_guide.md"]
+    },
+    {
+      "source_path": "sim_6dof/__init__.py",
+      "drive_id": "196MbLOlciTbBIjErlDPHFtw359XO-TpQ",
+      "sha256": "4034cddd82e848f0fa509fa5aeeec302e862059ebe505803c2758f5773d3eec1",
+      "action": "migrated_code",
+      "targets": ["src/towercatch/fullscale/__init__.py"]
+    },
+    {
+      "source_path": "sim_6dof/convex_guidance.py",
+      "drive_id": "16Tu9Be37v3rszkw5mq9x1g7r5k3QPf32",
+      "sha256": "3f347eb9368c13f2087aa3400599677a2751b474bb31bc78d847c24f2c065fff",
+      "action": "migrated_code",
+      "targets": ["src/towercatch/fullscale/guidance.py"]
+    },
+    {
+      "source_path": "sim_6dof/mujoco_sim.py",
+      "drive_id": "1ESI7-77vlU5dyEMRsU40oJCQ40fFT05J",
+      "sha256": "259b898ef1a979509da31c66ebc9c312d21b5b15fde06207d3ab8779c26d6f27",
+      "action": "split_code",
+      "targets": ["src/towercatch/fullscale/catch.py", "src/towercatch/fullscale/render.py"]
+    },
+    {
+      "source_path": "sim_6dof/plot_maniplot.py",
+      "drive_id": "1ewWuC4YCh4BQVAaKR6oOoQEMBb78oKk4",
+      "sha256": "bf26c48ab4728f1602839e9b76f8f4e79a147cfb8cced5e0291dd5c435c65404",
+      "action": "split_code",
+      "targets": ["src/towercatch/fullscale/plot.py", "src/towercatch/fullscale/pipeline.py"]
+    },
+    {
+      "source_path": "sim_6dof/build_visual_assets.py",
+      "drive_id": "1AqRRH7YvZ2Pcmbx-eGLOdoooJl-M-AEE",
+      "sha256": "251bdc6b3099e42dfced7b1bacb17bd0554f7387e6de7517b1ffdf9a6dc507a8",
+      "action": "migrated_code",
+      "targets": ["src/towercatch/fullscale/visual_assets.py"]
+    },
+    {
+      "source_path": "sim_6dof/test_6dof.py",
+      "drive_id": "1CIez-yqsHBmvtUO2NvRfpPVH1N8RLpM_",
+      "sha256": "f7ac5baadda2e6076a8e783c56e910663e520f8c9004f172708023e668deb9de",
+      "action": "split_test",
+      "targets": ["tests/fullscale/test_guidance.py", "tests/fullscale/test_catch.py"]
+    },
+    {
+      "source_path": "sim_6dof/mechazilla_scene.xml",
+      "drive_id": "16l4ZP_N1UXe3N_RHWjkFtpFNHoB24lmx",
+      "sha256": "6a5ff08f227a40ad9aeb1c2e5cf35fac299a59e90a3806e5b16f445478b1f75b",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/mechazilla_scene.xml"]
+    },
+    {
+      "source_path": "sim_6dof/meshes/gridfin_waffle.stl",
+      "drive_id": "135vnUeCjtNmzfqp61F84pU1jwB9HEOS_",
+      "sha256": "ad1d0f34cc3db95ffee030e637d0456980cfa50e34e12f421abc2edf30ad4296",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/meshes/gridfin_waffle.stl"]
+    },
+    {
+      "source_path": "sim_6dof/meshes/raptor_bell.stl",
+      "drive_id": "1M_u3fKu-9IuJEGKR8FljFB8BgmaSI7uM",
+      "sha256": "9a33d230c2c0d09c633682a0f71a0f462f787e67afb336d55e97773237420d93",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/meshes/raptor_bell.stl"]
+    },
+    {
+      "source_path": "sim_6dof/textures/booster_steel.png",
+      "drive_id": "1nLN3dg22BA_eXz9f2YgqvqCediDRcNrC",
+      "sha256": "7a121e1d17b4029d417035418e064952287d61d73cf1e224346de2cc0dc60d50",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/textures/booster_steel.png"]
+    },
+    {
+      "source_path": "sim_6dof/textures/gulf_water.png",
+      "drive_id": "1qqFZS7vNTLHGGM7EcReSpr4dlOsdbCYO",
+      "sha256": "6422cd165ddfe2dcdcc07504d5eab839c974d4ee27effcc69444bdc4bf4b8011",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/textures/gulf_water.png"]
+    },
+    {
+      "source_path": "sim_6dof/textures/interstage_vent.png",
+      "drive_id": "1JxZx0LuISI43hY9TMZQ1nNU1gVUAJ2cN",
+      "sha256": "e6dd99ffa7897f02140b16996e9c873fc99cf9b7a9726f297d2ca83446de63b0",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/textures/interstage_vent.png"]
+    },
+    {
+      "source_path": "sim_6dof/textures/rail_pad.png",
+      "drive_id": "10-3RW7Ly-ZR_lVtKKqwwzy659D7eAD3D",
+      "sha256": "d8bbd8adf94f5ff7bf2317bcbd4eb3398de0a70f09b707b9e8b3f1916764e0e7",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/textures/rail_pad.png"]
+    },
+    {
+      "source_path": "sim_6dof/textures/starbase_pad.png",
+      "drive_id": "1QFCG5wdyJ-yQW2-oWFwKh_m4QsMe_fUy",
+      "sha256": "7fc9c4d32dab9fead61eaa132ab40e834413b54f3b3de9bf56158691bdd7a8be",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/textures/starbase_pad.png"]
+    },
+    {
+      "source_path": "sim_6dof/textures/steel_truss.png",
+      "drive_id": "1juIO4kGKZfo3k-WasCVEPLmtozw5B4rW",
+      "sha256": "7734c151546f5528e93e3d81c7de15cc2767f819bb2b6494aaa6656ce1f1773d",
+      "action": "copied_asset",
+      "targets": ["simulation/mjcf/fullscale/textures/steel_truss.png"]
+    },
+    {
+      "source_path": "pyproject.toml",
+      "drive_id": "1a_hjZzsQnL8Tb75IsW1f3Z6-Flb5V6dc",
+      "sha256": "a26d60d1bab2f4143bb01aec181c6907b084162607c602dc6f99a8969c7b3000",
+      "action": "merged_dependencies",
+      "targets": ["pyproject.toml"]
+    },
+    {
+      "source_path": "uv.lock",
+      "drive_id": "1WYHhIBsOrcQWt2lAXkCuShoqiObNaEb9",
+      "sha256": null,
+      "action": "regenerated_root_lock",
+      "targets": ["uv.lock"]
+    },
+    {
+      "source_path": "sim/*",
+      "drive_id": "13byzntcuS0h4KDrxpVmxF1mEPzlHbJNs",
+      "sha256": null,
+      "action": "intentionally_excluded",
+      "reason": "User chose not to retain standalone planar 3-DOF simulation code/tests."
+    },
+    {
+      "source_path": "outputs/*",
+      "drive_id": "15tQkt0nzJ7p3umpcUK9-qR9wp8_ILwN-",
+      "sha256": null,
+      "action": "intentionally_excluded",
+      "reason": "User chose not to track Drive outputs in Git; reproducible locally under gitignored outputs/fullscale/."
+    }
+  ]
+}

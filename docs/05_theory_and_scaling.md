@@ -55,7 +55,7 @@ b = \sqrt{\frac{4 F' R}{\pi E^*}}, \quad p_0 = \frac{2 F'}{\pi b} = \sqrt{\frac{
 摩擦参数依次对应滑动、扭转和滚动项，具体数值以配置与 MJCF 为准。上述简式只示意启用扭转项的锥约束；实际维数由 `condim` 决定。
 
 ### 2.3 软接触正则化参数物理内涵 (`solref` & `solimp`)
-MuJoCo 不采用纯刚性接触的互补问题，而是通过正规化约束阻抗避免微分包含的不连续振荡（注：桌面级 CAD 仿真目前仅依靠下述接触正则化，尚未像全尺寸 `fullscale` 那样在轨下引入显式竖向弹簧-阻尼滑动副，详见 [04 验证路线图](04_validation_roadmap.md)）：
+MuJoCo 不采用纯刚性接触的互补问题，而是通过正规化约束阻抗避免微分包含的不连续振荡（注：桌面级 CAD 仿真默认使用接触正则化；启用 `rail_compliance=True` 后另有显式竖向弹簧-阻尼滑动副，刚度 `12000 N/m`、阻尼 `440 N·s/m`、行程 `0.025 m`，两类柔度需分别标定，详见 [04 验证路线图](04_validation_roadmap.md)）：
 - **`solref = [timeconst, dampratio]`**：指定接触约束的恢复特性。时间常数 $\tau = \text{timeconst}$，阻尼比 $\zeta = \text{dampratio}$。等效接触刚度 $k$ 和阻尼 $c$ 为：
   \[
   k = \frac{1}{\tau^2 \zeta^2}, \quad c = \frac{2}{\tau}
@@ -152,6 +152,19 @@ N_{motor,max} = \frac{\tau_{max}}{L} = \frac{120.0}{1.08} = 111.1\text{ N}
 1. **抑制粘滑抖动（Stick-Slip）**：优先选用 Stribeck 比 $\mu_s/\mu_k \approx 1.05 \sim 1.15$ 的微纹理硅胶/聚氨酯衬垫，避免低速受控滑移时“抱死—突跳”颤振；
 2. **细长体抗倾覆力偶**：接触垫沿轴向须有足够长度或双触点分布，抑制左右切向力微差 $(f_{t,L}-f_{t,R})$ 引起的俯仰/横滚翘头卡滞；
 3. **高频切向比感知与力环带宽**：以 $\ge 200\text{ Hz}$ 频率实时追踪双侧 $f_t / (\mu f_n)$（对应 [`src/towercatch/metrics.py`](../src/towercatch/metrics.py) 已原生记录的 `fn_l/r`、`ft_l/r`、`slip_max_m`、`slip_speed_final_mps` 与 `friction_utilization_max`）并闭环调制 $N(t)$，实现平滑减速耗能与无超调锁止。
+
+上述受控滑移包络已由 [`ControlledSlipController`](../src/towercatch/controllers.py)（`controller.type=controlled_slip`）接入
+`toy` 与 `mujoco` 两种 plant；`toy` 用于管线校验，物理结果以 MuJoCo 为准。
+[`configs/tactile_controlled_slip.yaml`](../configs/tactile_controlled_slip.yaml) 配合
+[`simulation/mjcf/tactile_slip_bench.xml`](../simulation/mjcf/tactile_slip_bench.xml) 定义 `1.0 kg` 轻载台架，
+[`metrics.py`](../src/towercatch/metrics.py) 输出 `slip_energy_dissipated_J` 与 `arrest_time_after_contact_s`。
+其中 `slip_energy_dissipated_J` 定义为一维轴向下降功积分
+$E_z=\sum (f_{t,L}+f_{t,R})\max(0,-v_z)\Delta t$；在一维竖直制动时精确，
+存在侧向或扭转滑移时为近似量，不代表完整三维接触耗能。滑移预算耗尽而仍在下降时，控制器继续施加紧急制动力，
+直到下降速度低于制停阈值才回到静态保持目标。
+该配置的 MuJoCo 对照中，仅将 `controller.type` 从 `position` 改为 `controlled_slip`，
+`peak_touch_total_N` 从 `90.05 N` 降至 `50.90 N`；受控滑移工况最终滑移 `0.0221 m`、耗能 `0.0813 J`，并通过保持判据。
+位置夹持基线发生超力脱扣并触地，未通过保持判据；这些是特定配置的仿真结果，物理弹性体摩擦与传感器噪声/延迟仍需实测标定。
 
 ### 3.3 主动导纳柔顺控制理论
 

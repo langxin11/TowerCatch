@@ -12,7 +12,7 @@
 
 ## 无人机固连一级火箭的下降演示
 
-[四旋翼接载仿真模块](../src/towercatch/rail/drone_catch.py)（CLI：`uv run towercatch drone-sim`，兼容脚本 [simulate_drone_catch.py](../scripts/simulate_drone_catch.py)）在同一组 CAD 接触面上增加 4 kg 的四旋翼。机体与 12 kg 箭体之间采用固定连接，整个组合体有六个自由度。仿真中引入 Faessler et al. (2018) 平面线性旋翼气动阻力模型（$d_\perp = 0.18\text{ s}^{-1}$，作用于组合体合成质心）；四个旋翼分别沿机体向上施加推力，各自作用点到中心的偏置产生滚转和俯仰力矩，旋向交替产生偏航反扭矩。单旋翼推力限值为 65 N。无人机的质量、惯量与推力上限为演示参数，执行器采用理想瞬时推力响应。
+[四旋翼接载仿真模块](../src/towercatch/rail/drone_catch.py)（CLI：`uv run towercatch drone-sim`，兼容脚本 [simulate_drone_catch.py](../scripts/simulate_drone_catch.py)）在同一组 CAD 接触面上增加 4 kg 的四旋翼。机体与 12 kg 箭体之间采用固定连接，整个组合体有六个自由度。仿真中引入 Faessler et al. (2018) 平面线性旋翼气动阻力模型（$d_\perp = 0.18\text{ s}^{-1}$，作用于组合体合成质心）；四个旋翼分别沿机体向上施加推力，各自作用点到中心的偏置产生滚转和俯仰力矩，旋向交替产生偏航反扭矩。单旋翼推力限值为 65 N。无人机的质量、惯量与推力上限为演示参数，执行器默认采用理想瞬时推力响应，也可通过 `--motor-tau` 启用一阶推力延迟。
 
 飞控原型整合 Mellinger & Kumar (2011) 的七次 **Minimum-Snap** 参考轨迹、Faessler et al. (2018) 的含旋翼阻力微分平坦前馈（解析求取 $\mathbf{R}_{d,\mathrm{ff}}, \boldsymbol{\omega}_d, \dot{\boldsymbol{\omega}}_d$）以及 Lee et al. (2010) 的完整 $\mathrm{SE}(3)$ 几何追踪控制律（含角速度误差、陀螺耦合补偿与复合惯量角加速度前馈），最后由混控逆阵分配到四个旋翼。抱臂独立通过关节 PD 闭合。支脚接近轨面时，竖向参考延伸到名义落座高度以下 35 mm，以建立支承预载。判断空中跟踪误差时应取首次接触前的数据。
 
@@ -63,7 +63,10 @@ $$
 
 由于横滚/俯仰惯量约为偏航惯量的 $9.4$ 倍，内环姿态控制在横滚、俯仰通道需采用远大于偏航通道的刚度与阻尼增益。
 
-MuJoCo 中 `booster` 采用 `freejoint`（排在左右抱臂两个铰关节之后），因此 `data.qvel[2:5]` 为箭体原点在**世界系**下的线速度 $\mathbf{v}_b$，`data.qvel[5:8]` 为组合体在**箭体局部系**下的角速度 $\boldsymbol{\omega}$。设 $\mathbf{p}_b$（`data.xpos[booster]`）和 $\mathbf{R} \in \mathrm{SO}(3)$（`data.xmat[booster]`）分别为箭体世界位置与旋转矩阵，真实组合体质心位置为 $\mathbf{p}_{\mathrm{com}} = \mathbf{p}_b + \mathbf{R}\mathbf{r}_{\mathrm{com}}$。因参考轨迹 $\mathbf{p}_{\mathrm{ref}}$ 按竖直姿态（$\mathbf{R} = \mathbf{I}_3$）下的箭体中心定义（对应期望质心 $\mathbf{p}_{\mathrm{ref}} + \mathbf{r}_{\mathrm{com}}$），`flight_control` 构造折算位置 `pos` 与世界系质心速度 `com_velocity`：
+`hoist_catch.py` 与 `drone_catch.py` 共用 `resolve_catch_addrs`，按关节名解析广义坐标、速度及控制地址，
+统一支持刚性轨模型（`nq=9`）与柔性轨模型（`rail_compliance=True`，`nq=11`）。
+MuJoCo 中 `booster` 采用 `freejoint`；令 `d = addrs["free_dof"]`（刚性轨为 `2`，柔性轨为 `4`），
+则 `data.qvel[d:d+3]` 为箭体原点在**世界系**下的线速度 $\mathbf{v}_b$，`data.qvel[d+3:d+6]` 为组合体在**箭体局部系**下的角速度 $\boldsymbol{\omega}$。设 $\mathbf{p}_b$（`data.xpos[booster]`）和 $\mathbf{R} \in \mathrm{SO}(3)$（`data.xmat[booster]`）分别为箭体世界位置与旋转矩阵，真实组合体质心位置为 $\mathbf{p}_{\mathrm{com}} = \mathbf{p}_b + \mathbf{R}\mathbf{r}_{\mathrm{com}}$。因参考轨迹 $\mathbf{p}_{\mathrm{ref}}$ 按竖直姿态（$\mathbf{R} = \mathbf{I}_3$）下的箭体中心定义（对应期望质心 $\mathbf{p}_{\mathrm{ref}} + \mathbf{r}_{\mathrm{com}}$），`flight_control` 构造折算位置 `pos` 与世界系质心速度 `com_velocity`：
 
 $$
 \tilde{\mathbf{p}} = \mathbf{p}_b + \mathbf{R}\mathbf{r}_{\mathrm{com}} - \mathbf{r}_{\mathrm{com}}, \qquad
@@ -181,9 +184,9 @@ $$
 
 | 模块项 | 当前计阻平坦 $\mathrm{SE}(3)$ 控制器 | 后续实机拓展方向 |
 | --- | --- | --- |
-| 轨迹与平坦前馈 | 七次 Minimum-Snap 轨迹 + 含平面线性旋翼阻力的解析 $(\mathbf{R}_{d,\mathrm{ff}}, \boldsymbol{\omega}_d, \dot{\boldsymbol{\omega}}_d)$（Mellinger 2011, Faessler 2018） | 多航点样条优化 + 含偏航轨迹与风速预览的自适应前馈 |
-| 姿态与惯性控制 | $\mathbf{e}_R$、$\mathbf{e}_\omega$ 反馈 + 陀螺耦合 + 复合惯量 $\mathbf{J}_{\mathrm{com}}$ 角加速度前馈（Lee 2010） | 在线辨识未知质量/质心偏差与几何自适应补偿（Goodarzi 2015） |
-| 执行器与抗风扰 | 理想瞬时推力执行器 + 确定性平面旋翼阻力 $d_\perp = 0.18\text{ s}^{-1}$ | 电机一阶转速延迟 + 阵风 INDI / $\mathcal{L}_1$-NMPC 推力饱和约束控制（Tal 2021, Hanover 2022） |
+| 轨迹与平坦前馈 | 七次 Minimum-Snap / SOCP 凸优化进近 + 含平面线性旋翼阻力的解析 $(\mathbf{R}_{d,\mathrm{ff}}, \boldsymbol{\omega}_d, \dot{\boldsymbol{\omega}}_d)$（Mellinger 2011, Faessler 2018） | 多航点样条优化 + 含偏航轨迹与风速预览的自适应前馈 |
+| 姿态与惯性控制 | $\mathbf{e}_R$、$\mathbf{e}_\omega$ 反馈 + 陀螺耦合 + 复合惯量 $\mathbf{J}_{\mathrm{com}}$ 角加速度前馈（Lee 2010） | 在已接入的 Adaptive / DOB 基础上，实机辨识未知质量/质心偏差（Goodarzi 2015） |
+| 执行器与抗风扰 | 可选一阶旋翼推力延迟、Adaptive / DOB 抗扰 + 平面旋翼阻力 $d_\perp = 0.18\text{ s}^{-1}$ | 实机电机延迟标定 + 阵风 INDI / $\mathcal{L}_1$-NMPC 推力饱和约束控制（Tal 2021, Hanover 2022） |
 | 触轨卸载控制 | 轨面支承力达阈值后按预设 $\sigma(\cdot)$ 开环衰减推力 | 机载动量外力螺旋观测 + 无源接触阻抗闭环卸载（Tomić 2017, Yüksel 2019） |
 
 ### 4. 接触力坐标变换与平滑载荷转移
@@ -236,6 +239,45 @@ f_{c,n} = \operatorname{clip}\!\left(f_{c,\min} + \beta |\hat{\dot{x}}_n|,\; f_{
 $$
 
 冲击期间 $|\hat{\dot{x}}_n|$ 增大，截止频率上调以降低相位滞后；稳态保持期间 $|\hat{\dot{x}}_n| \to 0$，截止频率回落至 $f_{c,\min}$ 抑制高频数值抖动。
+
+### 6. 跨尺度合流扩展：SOCP 凸优化进近、阻尼滑轨与触轨前预制动
+
+- **B1 凸优化进近**：[`convex_planner.py`](../src/towercatch/flight/convex_planner.py) 中的 `ConvexApproachParams`、`plan_convex_approach`
+  已实现 SOCP，包含避塔禁飞面、倾角锥、物理推力保守上下界与滑翔漏斗节点约束；`--planner convex` 替换进近段参考，后续缓降与落座门控保持原流程。
+  对平面旋翼阻力 $\mathbf F_{\mathrm{drag}}=-md(I-\mathbf b_3\mathbf b_3^T)\mathbf v$，令
+  $\boldsymbol\xi=\mathbf a+g\mathbf e_3+d\mathbf v$、$\mathbf b_3=\boldsymbol\xi/\|\boldsymbol\xi\|_2$，实际总推力为
+  $T=m(\|\boldsymbol\xi\|_2-d\,\boldsymbol\xi^T\mathbf v/\|\boldsymbol\xi\|_2)$。
+  因此各节点采用 $\|\boldsymbol\xi\|_2+d\|\mathbf v\|_2\le T_{\max}/m$ 和
+  $\xi_z-d\|\mathbf v\|_2\ge T_{\min}/m$；默认 $T_{\max}=0.85\times4\times65=221\,\mathrm N$、$T_{\min}/m=0.35g$。
+  内部节点在两端均高于避塔界面时增加 `min(0.003 m, 0.25 × 端点最小净距)` 裕量，边界节点保持原界面。
+  摘要的倾角、真实物理推力及最小 X/Z 在每节点区间细分 10 段的五次 FOH 样条上统计（61 节点共 601 点）；
+  该稠密检查是离散诊断，不构成任意时刻的解析安全证明。
+- **B2 阻尼滑轨与抗扰飞控**：[`modules.py`](../src/towercatch/modules.py) 通过 `rail_compliance=True` 增加
+  `rail_slide_left` / `rail_slide_right`，每侧刚度 `12000 N/m`、阻尼 `440 N·s/m`、压缩行程 `0.025 m`。
+  无人机模型支持 `DisturbanceCompensator`（`adaptive` / `dob`）与 `motor_tau_s` 一阶推力延迟；DOB 使用延迟和限幅后的实际旋翼合力/力矩。
+  启用补偿时，触轨后永久冻结估计并采用水平目标姿态，避免把支承力当成空中扰动继续补偿。
+  `seated` 关键帧的每侧静挠度为 $z_s=-\min(0.025,(0.6+M/2)g/12000)$ m，$M$ 为被支承总质量，
+  `0.6 kg` 为每侧轨车质量；箭体随轨下移并额外压入 `0.0005 m`，以建立正则化双侧接触。
+  演示回放分别驱动左右承轨与入口/出口导坡，按各侧轨位移计算支脚间隙。
+  以下命令联合验证凸优化进近、柔性轨、受扰 DOB 与 `0.02 s` 旋翼延迟：
+
+  ```powershell
+  uv run towercatch drone-sim --planner convex --rail-compliance --compensator dob --disturbed --motor-tau 0.02
+  ```
+
+- **B3 两段式预制动**：[`hoist_catch.py`](../src/towercatch/rail/hoist_catch.py) 的 `--prebrake` 先用侧缓冲摩擦减速，
+  触轨或距轨间隙不大于 `0.003 m` 后永久释放，再由支脚落座承重。
+  刚性轨、零横滚偏置、初始下降速度 `0.38 m/s` 的同条件对照中，左右轨较大的单侧竖向峰值由 `471.69 N` 降至 `424.80 N`；两工况均通过保持判据。
+  修正曲面缓冲接触的投影后，`prebrake_dissipated_J` 为 `0.2276 J`，只累计切向力的世界 +Z 分量所做的轴向功；
+  曲面法向力的竖直分量不再计为摩擦。预制动峰值单侧法向力为 `118.01 N`，上述轨面冲击峰值保持不变。
+  轻载 `ControlledSlipController` 的独立验证见 [05 第 3.2.3 节](05_theory_and_scaling.md#323-受控滑移主动摩擦耗能包络与四项物理判据)。
+
+  ```powershell
+  uv run towercatch cad-sim --descent-speed 0.38
+  uv run towercatch cad-sim --prebrake --descent-speed 0.38
+  ```
+
+三条轨道均已完成仿真闭环与单元测试；硬件、摩擦及传感器标定待办见 [04 验证路线图](04_validation_roadmap.md)。
 
 ## 已落地的支脚落座摘要指标（`summary.json`）
 

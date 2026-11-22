@@ -18,7 +18,7 @@ flowchart TD
 1. **第一层——全尺寸原型与 6-DOF 基准（`src/towercatch/fullscale/`）**：回答**“真实百吨级火箭如何被塔架捕获、物理约束边界在哪里”**。基于 SpaceX OLIT/Mechazilla 工程实践建立第一性原理模型，通过两阶段凸优化（LCvx 热启动 + 14 维 6-DOF SCvx）与 MuJoCo 4.0 双挂耳缓冲滑轨接触仿真，量化出大惯量箭体 TVC 角加速度饱和、避塔禁飞约束、非对称抱臂合拢及双侧接触关机吸能等核心规律。
 2. **第二层——缩比相似律瓶颈与无人机携箭等效映射**：回答**“为什么桌面级验证机采用‘四旋翼 + 一级助推器 + 塔架抱臂’而非缩比火箭尾焰反推”**。受 Froude 相似律时间尺度压缩与室内安全性限制，直接复现全尺寸热试车在实验室难以连续迭代；改用顶部固连四旋翼携载一级助推器，在保持关键惯量各向异性、欠驱动耦合与多门限捕获状态机**功能同构**的前提下，获得可室内安全悬停与高重复度标定能力。
 3. **第三层——桌面级验证机控制变量阶梯与双角色基线（`legacy` → `cad` → `hoist` → `flight` → `drone-catch`）**：回答**“如何逐层剥离机械结构、接触滤波、自由飞行抗扰与带塔耦合”**。其中 `legacy_shell_clamp` 承担双角色基线——在重载（`12 kg` 箭体）下从反面证明纯摩擦无法安全承受长期静载，而在轻载刚性圆管（`~0.5–1.5 kg` 触觉指尖小平台）下则成为受控滑移主动摩擦缓冲的验证底座，随后经静态装配、吊绳纯接触、无塔飞控消融递进至携箭入塔全流程。
-4. **第四层——跨尺度对标与两段式复合捕获方法论反哺**：将阶段一与阶段二的仿真摘要纳入同一物理评价框架，指导后续把阶段一验证有效的**凸优化轨迹走廊/倾角约束**、**轨下弹簧-阻尼缓冲自由度**以及**触觉受控滑移预制动 + 支脚机械落座**两段式复合捕获下沉至桌面级验证机。
+4. **第四层——跨尺度对标与两段式复合捕获方法论反哺**：将阶段一与阶段二的仿真摘要纳入同一物理评价框架，已在仿真闭环与单元测试中将阶段一验证有效的**凸优化轨迹走廊/倾角约束**、**轨下弹簧-阻尼缓冲自由度**以及**触觉受控滑移预制动 + 支脚机械落座**两段式复合捕获下沉至桌面级验证机，实机硬件与实验标定仍待完成。
 
 ---
 
@@ -43,11 +43,11 @@ flowchart TD
 | --- | --- | --- |
 | **细长刚体惯量各向异性** | `72.3 m / 315 t` 助推器，$I_{xx}/I_{zz} = 20.0$；大俯仰惯量限制最大角加速度 | `2.0 m` 箭体与顶部四旋翼刚性组合（`16.0 kg`），合成惯量 $J_{xx}/J_{zz} \approx 9.4$（较 `4.0 kg` 裸机俯仰/横滚惯量跃升 **`19.6×`**） |
 | **欠驱动平动-倾角耦合** | 中心猛禽 $\pm 15^\circ$ TVC 摆角 + 箭体姿态倾斜提供水平机动，伴随推力约束 | 四旋翼总推力轴倾斜提供水平控制力，含旋翼平面线性气动阻力（$d_\perp = 0.18\text{ s}^{-1}$）与单桨 `65 N` 饱和约束 |
-| **进近轨迹与安全约束** | LCvx 热启动 + 14 维 6-DOF SCvx（显式含避塔禁飞面、倾角锥与推力界） | 七次 Minimum-Snap 轨迹 + 含旋翼阻力的微分平坦前馈（后续计划承接凸优化禁飞走廊下沉） |
-| **姿态跟踪与抗扰闭环** | SCvx 前馈 + $\mathrm{SO}(3)$ 几何反馈 + `45 ms` 电动 TVC 滞后（3D 海风阵风下） | 惯量归一化计阻平坦 $\mathrm{SE}(3)$ 几何控制 + 无塔消融中的几何自适应 / 动量观测 DOB（[03 动力学模型](03_rail_and_drone_dynamics.md)） |
+| **进近轨迹与安全约束** | LCvx 热启动 + 14 维 6-DOF SCvx（显式含避塔禁飞面、倾角锥与推力界） | 七次 Minimum-Snap / B1 SOCP 凸优化进近（`--planner convex`）+ 含旋翼阻力的微分平坦前馈；已实现禁飞面、倾角锥、推力界与滑翔漏斗节点约束 |
+| **姿态跟踪与抗扰闭环** | SCvx 前馈 + $\mathrm{SO}(3)$ 几何反馈 + `45 ms` 电动 TVC 滞后（3D 海风阵风下） | 惯量归一化计阻平坦 $\mathrm{SE}(3)$ 几何控制 + 已接入带塔闭环的几何自适应 / 动量观测 DOB（[03 动力学模型](03_rail_and_drone_dynamics.md)） |
 | **双抱臂协同合拢时序** | 按箭体横向偏置独立非对称伺服合拢，留出单侧 `22 cm` 箭筒净空 | 满足悬停门限持续 `0.65 s` 后按 `1.15 s` 平滑指令闭合；双臂对准误差 $< 0.003\text{ rad}$ 方可触发竖直缓降 |
 | **接触确认与推力卸载** | 双挂耳法向接触力达 `180 kN`（或合力 `450 kN`）触发猛禽指数衰减关机（$\tau = 0.14\text{ s}$） | 双侧轨面原始力与因果 `OneEuroFilter` 力同时超阈值（`2.0 N` / `4.0 N`）并保持 `0.15 s` 后，在 `1.0 s` 内平滑卸载 |
-| **轨下竖向缓冲吸能** | 双侧独立 `0.95 m` 滑动副（弹簧 + 阻尼 + 氮气预载），峰值过载压至 `~1.14g` | 当前 CAD 顶轨采用刚性接触正则化；后续两条互补缓冲路线为 **(a) 顶轨竖向弹簧-阻尼滑动副** 与 **(b) 侧垫触觉受控滑移预制动 + 顶轨支脚落座**（见 [04 验证路线图](04_validation_roadmap.md)） |
+| **轨下竖向缓冲吸能** | 双侧独立 `0.95 m` 滑动副（弹簧 + 阻尼 + 氮气预载），峰值过载压至 `~1.14g` | 默认采用刚性轨面接触正则化；已实现 **B2 竖向弹簧-阻尼滑动副**（`--rail-compliance`）与 **B3 轻载 `controlled_slip` 及塔架侧垫预制动 + 支脚落座**（`--prebrake`）（见 [04 验证路线图](04_validation_roadmap.md)） |
 
 ---
 
@@ -59,9 +59,9 @@ flowchart TD
 | --- | --- | --- | --- |
 | **Step 0：侧向接触与受控滑移基线** | 根包壳体夹持 (`uv run towercatch preflight` / `run`) + 小型触觉指尖平台 | 剥离承力支脚与空中进近 | 一方面定量暴露 `12 kg` 重载下纯摩擦安全裕度不足（`SF=1.51`），另一方面提供 $K_d=0$ 导纳力控及 `fn`/`ft`/`slip_max_m`/`friction_utilization_max` 流水线，直接支撑合适质量（`~0.5–1.5 kg`）小型触觉受控滑移缓冲实验与塔架预制动研究 |
 | **Step 1：结构与载荷旁路** | [`cad/`](../cad/assembly.py) (`cad/.venv/Scripts/python.exe cad/assembly.py`) | 剥离所有动力学与控制扰动 | 静态校核张开 `0.35 rad` / 落座双姿态零干涉、±80 mm 轨面搭接余量（`≥6 mm`）及同轴轴承旁路电机壳体弯矩 |
-| **Step 2：纯接触与滤波标定** | [`rail/hoist_catch.py`](../src/towercatch/rail/hoist_catch.py) (`uv run towercatch cad-sim`) | 用竖直吊绳替代飞行器，剥离飞控姿态耦合 | 单独标定 `0.2 m/s` 降落时的支脚-导坡-平座接触冲击、因果 `OneEuroFilter` 滤波滞后与 `0.9 s` 吊绳卸载稳态承重（`117.7 N`） |
+| **Step 2：纯接触与滤波标定** | [`rail/hoist_catch.py`](../src/towercatch/rail/hoist_catch.py) (`uv run towercatch cad-sim`) | 用竖直吊绳替代飞行器，剥离飞控姿态耦合 | 单独标定 `0.2 m/s` 降落时的支脚-导坡-平座接触冲击、因果 `OneEuroFilter` 滤波滞后与 `0.9 s` 吊绳卸载稳态承重（`117.7 N`）；已支持 B2 `--rail-compliance` 与 B3 `--prebrake` 对照 |
 | **Step 3a：无塔 6-DOF 飞控消融** | [`flight/`](../src/towercatch/flight/benchmark.py) (`uv run towercatch drone-bench`) | 剥离塔架碰撞接触 | 在连续三维 8 字机动下独立对比 `4.0 kg` 裸机与 `16.0 kg` 携箭构型，验证计阻平坦前馈（跟踪 RMSE `0.29 mm`）与 Adaptive/DOB 抗扰能力 |
-| **Step 3b：携箭入塔全耦合闭环** | [`rail/drone_catch.py`](../src/towercatch/rail/drone_catch.py) (`uv run towercatch drone-sim`) | 无剥离（全系统联合） | 完整演练塔外斜向进近 → 轨上 `0.42 m` 悬停对中 → 抱臂合拢 → 竖直缓降落座 → 旋翼推力完全归零（双轨承重匹配 `156.96 N`） |
+| **Step 3b：携箭入塔全耦合闭环** | [`rail/drone_catch.py`](../src/towercatch/rail/drone_catch.py) (`uv run towercatch drone-sim`) | 无剥离（全系统联合） | 完整演练塔外斜向进近 → 轨上 `0.42 m` 悬停对中 → 抱臂合拢 → 竖直缓降落座 → 旋翼推力完全归零（名义双轨承重匹配 `156.96 N`）；已支持 B1 `--planner convex`、B2 `--rail-compliance` 及 `--compensator dob --disturbed --motor-tau 0.02`（亦可选 `adaptive`） |
 
 ---
 
@@ -73,6 +73,10 @@ flowchart TD
 | --- | --- | --- | --- |
 | **制导与进近精度** | `rollout_pos_err_m`（标称 `2.43 mm`）、`final_defect_l1` | 悬停对中误差（`< 0.10 mm`）、`flight/` 位置 RMSE（`0.29 mm`） | 在执行器约束内把挂耳/支脚精确送入双臂捕获窗口 |
 | **双侧落座同步性** | `first_contact_time_s`、`latch_time_s` | `pin_contact_time_left_s` / `right_s`、`pin_seating_time_diff_ms` | 防止单边先触造成大倾角倾覆或滑脱 |
-| **碰撞冲击与滑移耗能** | `peak_contact_force_mn`、`peak_overload_g`（`1.139 g`）、`max_rail_*_stroke_m` | `rail_vertical_force_peak_left` / `right`、`peak_force_rise_rate_Nps`；受控滑移工况 `slip_max_m`、`friction_utilization_max` | 校验摩擦/液压缓冲吸能与双侧载荷分配是否温和可控 |
+| **碰撞冲击与滑移耗能** | `peak_contact_force_mn`、`peak_overload_g`（`1.139 g`）、`max_rail_*_stroke_m` | `rail_vertical_force_peak_left` / `right`、`peak_force_rise_rate_Nps`、柔性轨 `rail_peak_stroke_mm`、预制动 `prebrake_dissipated_J`；受控滑移工况 `slip_max_m`、`friction_utilization_max`、`slip_energy_dissipated_J` | 校验摩擦/液压缓冲吸能与双侧载荷分配是否温和可控 |
 | **姿态稳定与避撞** | `final_tilt_deg`、`hull_scrape`（必须 `False`） | `rocket_max_roll_tilt_deg`、`unpowered_max_tilt_deg`、双臂/缓冲无刮蹭 | 保证箭体不倾倒、薄壁壳体不撞击桁架或滑轨边缘 |
 | **推力/吊载交接完成** | `caught`、`latched`、`final_speed_m_s`（`< 0.25 m/s`） | `final_load_on_rails_fraction`（名义收敛至 `≈ 1.0`）、`held_at_end` | 确保推进系统可靠关机后由双轨安全静置承重 |
+
+桌面级能量指标采用轴向口径：`slip_energy_dissipated_J` 积分双侧切向力与向下速度之积，
+在一维竖直制动时精确，存在侧向或扭转滑移时为近似量；`prebrake_dissipated_J` 只计侧缓冲接触切向力的世界竖直分量，
+不计曲面法向支承。柔性轨可视化与回放按左右实际压缩量独立移动承轨及导坡，并据此计算支脚间隙。

@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 from towercatch.config import load_config
-from towercatch.controllers import AdmittanceController, PositionClosure, make_controller
+from towercatch.controllers import (
+    AdmittanceController, ControlledSlipController, PositionClosure, make_controller,
+)
 from towercatch.mjcf_info import parse_mjcf
 from towercatch.config import resolve_path
 from towercatch.plant import Obs
@@ -113,3 +115,88 @@ def test_offset_rocket_is_eventually_clamped_on_both_sides():
     t_l = next(t for t, touch, _ in log if touch[0] > 1.0)
     t_r = next(t for t, touch, _ in log if touch[1] > 1.0)
     assert t_l < t_r  # 偏向左侧：左臂先接触
+
+
+def _slip_controller():
+    cfg = load_config("configs/baseline.yaml", ["controller.type=controlled_slip"])
+    ctl = make_controller(cfg.controller)
+    assert isinstance(ctl, ControlledSlipController)
+    return ctl
+
+
+def _slip_obs(t=1.0, z=1.0, vz=-0.1, touch=(10.0, 10.0), q=(0.02, 0.03)):
+    obs = _obs(t=t, q=q, touch=touch)
+    obs.rocket_pos = np.array([0.0, 0.0, z])
+    obs.rocket_vel = np.array([0.0, 0.0, vz])
+    return obs
+
+
+def test_controlled_slip_bilateral_latch_waits_for_second_side_and_resets():
+    ctl = _slip_controller()
+    first = ctl.step(_slip_obs(touch=(10.0, 0.0)), 0.002)
+    assert first.contact.tolist() == [True, False]
+    assert ctl.t_both is None and ctl.z_contact is None
+    second = ctl.step(_slip_obs(t=1.02, z=0.998, touch=(0.0, 10.0), q=(0.01, 0.015)), 0.002)
+    assert second.contact.tolist() == [True, True]
+    assert ctl.t_both == pytest.approx(1.02)
+    assert ctl.z_contact == pytest.approx(0.998)
+    np.testing.assert_allclose(ctl.q_contact, [0.02, 0.015])
+    lost = ctl.step(_slip_obs(t=1.022, touch=(0.0, 0.0)), 0.002)
+    assert lost.contact.all()
+    assert ctl.t_both == pytest.approx(1.02)
+    ctl.step(_slip_obs(t=1.024, vz=0.0), 0.002)
+    assert ctl.arrested
+
+    ctl.reset(_slip_obs(t=0.0, touch=(0.0, 0.0)))
+    assert ctl.t_both is None and ctl.z_contact is None
+    assert not ctl.arrested and ctl.v_peak_down == 0.0
+    np.testing.assert_array_equal(ctl.delta, np.zeros(2))
+    np.testing.assert_array_equal(ctl.ddelta, np.zeros(2))
+    assert not ctl.step(_slip_obs(t=0.002, touch=(0.0, 0.0)), 0.002).contact.any()
+
+
+def test_controlled_slip_near_zero_initial_speed_waits_before_arrest():
+    ctl = _slip_controller()
+    for k in range(15):
+        ctl.step(_slip_obs(t=1.0 + k * 0.002, vz=-0.001), 0.002)
+        assert not ctl.arrested
+    # Use a sample strictly beyond 30 ms to avoid binary rounding at the boundary.
+    ctl.step(_slip_obs(t=1.032, vz=-0.001), 0.002)
+    assert ctl.arrested
+
+
+def test_controlled_slip_prior_descent_allows_early_arrest_and_stays_locked():
+    ctl = _slip_controller()
+    ctl.step(_slip_obs(vz=-0.1), 0.002)
+    assert not ctl.arrested
+    ctl.step(_slip_obs(t=1.002, vz=0.0), 0.002)
+    assert ctl.arrested
+    ctl.step(_slip_obs(t=1.004, vz=-0.1), 0.002)
+    assert ctl.arrested
+
+
+def test_controlled_slip_exhausted_budget_forces_lock_while_still_descending():
+    ctl = _slip_controller()
+    ctl.step(_slip_obs(vz=-0.1), 0.002)
+    budget = ctl.cfg.controlled_slip.slip_budget_m
+    ctl.step(_slip_obs(t=1.002, z=1.0 - budget + 0.001, vz=-0.1), 0.002)
+    assert not ctl.arrested
+    ctl.step(_slip_obs(t=1.004, z=1.0 - budget - 1e-6, vz=-0.1), 0.002)
+    assert ctl.arrested
+    ctl.step(_slip_obs(t=1.006, z=1.0, vz=-0.1), 0.002)
+    assert ctl.arrested
+
+
+def test_controlled_slip_exhausted_budget_retains_emergency_braking():
+    ctl = _slip_controller()
+    ctl.step(_slip_obs(vz=-0.5), 0.002)
+    budget = ctl.cfg.controlled_slip.slip_budget_m
+    # Let the force ramp finish before comparing the two braking references.
+    braking = ctl.step(_slip_obs(t=2.0, z=1.0 - budget + 0.001, vz=-0.5), 0.002)
+    assert not ctl.arrested
+    locked = ctl.step(_slip_obs(t=2.002, z=1.0 - budget - 1e-6, vz=-0.5), 0.002)
+    assert ctl.arrested
+    assert np.all(locked.f_des > ctl.cfg.force_target_N)
+    assert np.all(locked.f_des >= braking.f_des)
+    stopped = ctl.step(_slip_obs(t=2.004, z=1.0 - budget, vz=0.0), 0.002)
+    np.testing.assert_allclose(stopped.f_des, ctl.cfg.force_target_N)

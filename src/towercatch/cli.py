@@ -166,13 +166,30 @@ def _cmd_plot(args) -> int:
 def _cmd_cad_sim(args) -> int:
     from .rail.hoist_catch import run_hoist_catch
 
-    return 0 if run_hoist_catch(args.out, args.dt) else 1
+    return 0 if run_hoist_catch(
+        args.out,
+        args.dt,
+        rail_compliance=args.rail_compliance,
+        descent_speed_mps=args.descent_speed,
+        roll_offset_deg=args.roll_offset_deg,
+        prebrake=args.prebrake,
+    ) else 1
 
 
 def _cmd_drone_sim(args) -> int:
     from .rail.drone_catch import run_drone_catch
 
-    return 0 if run_drone_catch(args.out, args.dt) else 1
+    return 0 if run_drone_catch(
+        args.out,
+        args.dt,
+        planner=args.planner,
+        max_tilt_deg=args.max_tilt_deg,
+        keepout_x_m=args.keepout_x,
+        rail_compliance=args.rail_compliance,
+        compensator=args.compensator,
+        disturbed=args.disturbed,
+        motor_tau_s=args.motor_tau,
+    ) else 1
 
 
 def _cmd_drone_bench(args) -> int:
@@ -298,10 +315,21 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("cad-sim", help="运行 CAD 吊绳支脚落轨接载仿真")
     _add_rail_sim_opts(p, root / "outputs" / "cad_demo")
+    p.add_argument("--rail-compliance", action="store_true")
+    p.add_argument("--descent-speed", type=float, default=0.2)
+    p.add_argument("--roll-offset-deg", type=float, default=0.0)
+    p.add_argument("--prebrake", action="store_true", help="接触轨道前用缓冲垫摩擦减速")
     p.set_defaults(func=_cmd_cad_sim)
 
     p = sub.add_parser("drone-sim", help="运行四旋翼携一级火箭落轨接载仿真")
     _add_rail_sim_opts(p, root / "outputs" / "drone_demo")
+    p.add_argument("--planner", choices=("min-snap", "convex"), default="min-snap")
+    p.add_argument("--max-tilt-deg", type=float, default=12.0)
+    p.add_argument("--keepout-x", type=float, default=1.18)
+    p.add_argument("--rail-compliance", action="store_true")
+    p.add_argument("--compensator", choices=("none", "adaptive", "dob"), default="none")
+    p.add_argument("--disturbed", action="store_true")
+    p.add_argument("--motor-tau", type=float, default=0.0)
     p.set_defaults(func=_cmd_drone_sim)
 
     default_glb = root / "cad" / "exports" / "TowerCatch_parallel.glb"
@@ -376,13 +404,17 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"配置错误: {exc}", file=sys.stderr)
         return 2
+    except (ValueError, RuntimeError) as exc:
+        print(f"运行或参数错误: {exc}", file=sys.stderr)
+        return 2
     except ModuleNotFoundError as exc:
         if exc.name == "mujoco":
             print("未安装 mujoco：请先 `uv sync`；或加 --plant toy 仅检查流水线。", file=sys.stderr)
             return 2
         if exc.name in ("cvxpy", "clarabel"):
             print(
-                f"缺少可选依赖 {exc.name}：请运行 `uv sync --extra fullscale` 安装全尺寸凸优化求解器。",
+                f"缺少可选依赖 {exc.name}：请运行 `uv sync --extra fullscale` "
+                "安装全尺寸或桌面级凸优化制导求解器。",
                 file=sys.stderr,
             )
             return 2

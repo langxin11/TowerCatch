@@ -68,6 +68,24 @@ def test_bad_override_returns_config_error(capsys):
     assert "配置错误" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--motor-tau", "-0.01"],
+        pytest.param(["--planner", "convex", "--keepout-x", "1.30"], marks=pytest.mark.solver),
+    ],
+)
+def test_drone_sim_reports_parameter_and_planning_errors(options, tmp_path, capsys):
+    if "convex" in options:
+        pytest.importorskip("cvxpy")
+        pytest.importorskip("clarabel")
+    assert main(["drone-sim", *options, "--out", str(tmp_path)]) == 2
+    stderr = capsys.readouterr().err
+    assert "运行或参数错误:" in stderr
+    assert "Traceback" not in stderr
+    assert not list(tmp_path.iterdir())
+
+
 def test_run_is_blocked_by_preflight_failure(tmp_path, capsys):
     rc = main(["run", "--plant", "toy", "--out", str(tmp_path), "--no-plot",
                "--set", "controller.q_final_rad=0.0"])
@@ -107,6 +125,41 @@ def test_rail_subcommands_help(subcmd, capsys):
         main([subcmd, "--help"])
     assert exc.value.code == 0
     assert subcmd in capsys.readouterr().out
+
+
+def test_cad_sim_forwards_capture_options(monkeypatch, tmp_path):
+    from towercatch.rail import hoist_catch
+
+    calls = []
+    monkeypatch.setattr(
+        hoist_catch, "run_hoist_catch", lambda *args, **kwargs: calls.append((args, kwargs)) or True,
+    )
+    assert main([
+        "cad-sim", "--out", str(tmp_path), "--dt", "0.002", "--rail-compliance",
+        "--descent-speed", "0.35", "--roll-offset-deg", "1.5",
+    ]) == 0
+    assert calls == [((tmp_path, 0.002), {
+        "rail_compliance": True, "descent_speed_mps": 0.35, "roll_offset_deg": 1.5, "prebrake": False,
+    })]
+
+
+@pytest.mark.parametrize("compensator", ["none", "adaptive", "dob"])
+def test_drone_sim_forwards_flight_options(monkeypatch, tmp_path, compensator):
+    from towercatch.rail import drone_catch
+
+    calls = []
+    monkeypatch.setattr(
+        drone_catch, "run_drone_catch", lambda *args, **kwargs: calls.append((args, kwargs)) or True,
+    )
+    assert main([
+        "drone-sim", "--out", str(tmp_path), "--dt", "0.0005", "--rail-compliance",
+        "--compensator", compensator, "--disturbed", "--motor-tau", "0.05",
+        "--planner", "convex", "--max-tilt-deg", "10", "--keepout-x", "1.2",
+    ]) == 0
+    assert calls == [((tmp_path, 0.0005), {
+        "planner": "convex", "max_tilt_deg": 10.0, "keepout_x_m": 1.2,
+        "rail_compliance": True, "compensator": compensator, "disturbed": True, "motor_tau_s": 0.05,
+    })]
 
 
 def test_cad_plot_cli(tmp_path):

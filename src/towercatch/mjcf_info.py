@@ -52,6 +52,8 @@ class ArmInfo:
     pad_half: tuple[float, float, float]  # pad 半尺寸 (沿臂长, 厚度, 高)
     ctrl_range: tuple[float, float] | None
     beam_length: float
+    hinge_inertia_kgm2: float
+    hinge_damping_Nms: float
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,7 @@ def parse_mjcf(path: str | Path) -> MjcfInfo:
     gravity = math.sqrt(sum(g * g for g in gravity_vec))
 
     dgeom = root.find("default/geom")
+    djoint = root.find("default/joint")
     friction = _floats(dgeom.get("friction") if dgeom is not None else None, 3,
                        default=_DEFAULT_FRICTION)
     solref = _floats(dgeom.get("solref") if dgeom is not None else None, 2,
@@ -120,6 +123,25 @@ def parse_mjcf(path: str | Path) -> MjcfInfo:
         if beam is not None and beam.get("fromto"):
             ft = _floats(beam.get("fromto"), 6)
             beam_length = math.dist(ft[:3], ft[3:])
+        # The supported bench layout has a horizontal capsule beam and box pad.
+        # Include the capsule end caps, parallel-axis terms and motor armature so
+        # the toy plant scales with the model instead of assuming a full-size arm.
+        inertia = 3.75  # Legacy fallback for MJCFs without explicit geom masses.
+        if beam_length > 0 and beam.get("mass") is not None and pad.get("mass") is not None:
+            mass = float(beam.get("mass"))
+            radius = _floats(beam.get("size"))[0]
+            cylinder_mass = mass * beam_length / (beam_length + 4.0 * radius / 3.0)
+            caps_mass = mass - cylinder_mass
+            inertia = cylinder_mass * (beam_length**2 / 12.0 + radius**2 / 4.0)
+            inertia += caps_mass * (
+                2.0 * radius**2 / 5.0 + 3.0 * beam_length * radius / 8.0 + beam_length**2 / 4.0)
+            inertia += mass * sum(((ft[i] + ft[i + 3]) / 2.0)**2 for i in (0, 1))
+            pad_pos, pad_half = _floats(pad.get("pos"), 3), _floats(pad.get("size"), 3)
+            inertia += float(pad.get("mass")) * sum(
+                pad_pos[i]**2 + pad_half[i]**2 / 3.0 for i in (0, 1))
+            default_armature = djoint.get("armature", "0") if djoint is not None else "0"
+            inertia += float(joint.get("armature", default_armature))
+        damping = float(joint.get("damping", djoint.get("damping", "0") if djoint is not None else "0"))
         motor = root.find(f".//actuator/motor[@joint='{ARM_JOINTS[side]}']")
         ctrl_range = None
         if motor is not None and motor.get("ctrlrange"):
@@ -134,6 +156,8 @@ def parse_mjcf(path: str | Path) -> MjcfInfo:
             pad_half=_floats(pad.get("size"), 3),
             ctrl_range=ctrl_range,
             beam_length=beam_length,
+            hinge_inertia_kgm2=inertia,
+            hinge_damping_Nms=damping,
         )
 
     rocket = _find(root, f".//body[@name='{ROCKET_BODY}']", f"body {ROCKET_BODY}")

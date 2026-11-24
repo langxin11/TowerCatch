@@ -91,6 +91,19 @@ uv run towercatch drone-sim
 uv run towercatch record-drone
 ```
 
+跨尺度 B1/B2 已接入同一捕获闭环：`--planner convex` 启用 SOCP 进近，`--rail-compliance` 启用弹簧-阻尼轨，
+`--compensator dob`（亦可选 `adaptive`）接入抗扰补偿，`--disturbed` 注入扰动，`--motor-tau 0.02` 设置一阶旋翼推力延迟。
+凸优化依赖可先用 `uv sync --locked --extra fullscale` 安装，再运行：
+
+以下桌面级命令以完整仓库 checkout 为运行环境。[`pyproject.toml`](pyproject.toml) 的 wheel 仅打包
+`src/towercatch` 与全尺寸 MJCF 资源，未包含 `configs/`、桌面级 `simulation/mjcf/`、`cad/` 或 CAD 导出件；
+单独安装 wheel 不会提供这些默认配置与演示资源。
+
+```powershell
+uv run towercatch drone-sim --planner convex --max-tilt-deg 12.0 --keepout-x 1.18
+uv run towercatch drone-sim --planner convex --rail-compliance --compensator dob --disturbed --motor-tau 0.02
+```
+
 运行 `uv run towercatch drone-plot`（或 `uv run python scripts/plot_drone_catch.py`）可生成遵从 `maniplot` 规范的 `outputs/drone_demo/flight_and_forces.png/.pdf`，展示位置/水平距跟踪、四路旋翼推力分配及向双轨转移载荷的过程。亦可通过原脚本入口 `uv run python scripts/simulate_drone_catch.py` 与 `uv run python scripts/record_drone_demo.py` 直接调用。若需剥离塔架碰撞、单独评测飞控的连续三维 8 字消融与抗风/质量失配自适应/扰动观测控制性能，可运行 `uv run towercatch drone-bench`（默认 `--payload both` 同时对比「不带一级箭体 4.0 kg 裸四旋翼」与「带一级箭体 16.0 kg 携箭组合体」，亦可选 `bare-drone` 或 `with-booster`），在 `outputs/drone_benchmarks/` 生成双构型汇总报告 `summary.md`、各自对比图与跨构型四联图 `payload_comparison.png/.pdf`；再运行 `uv run towercatch record-flight`（或在 `drone-bench` 后加 `--render-scenes`）可生成 `payload_scene_comparison.png` 等 MuJoCo 3D 空间场景图及双构型同屏对比视频 `drone_bench.mp4`。底层 `MjSpec` 场地、塔架、箭体与四旋翼可插拔子模块定义于 `src/towercatch/modules.py`。`outputs/drone_demo/trajectory.csv` 保存逐步参考位置、实际位姿、推力和接触力，`summary.json` 汇总跟踪和接载结果。视频中的左右轨支承力均按世界坐标向上为正，轨道局部力的正方向见[左右轨坐标系](docs/03_rail_and_drone_dynamics.md#左右轨的力坐标系)。
 
 ## 组会演示：用 CAD 总装模拟支脚落轨
@@ -104,13 +117,20 @@ uv run towercatch cad-sim
 uv run towercatch record-cad
 ```
 
+已实现 B2 柔性阻尼轨与 B3 两段式侧缓冲预制动，可分别复现非对称落座和触轨前减速工况；预制动触轨后永久释放：
+
+```powershell
+uv run towercatch cad-sim --rail-compliance --descent-speed 0.45 --roll-offset-deg 2.0
+uv run towercatch cad-sim --prebrake --descent-speed 0.38
+```
+
 运行 `uv run towercatch cad-plot`（或 `uv run python scripts/plot_cad_forces.py`）可以从同一轨迹生成 `outputs/cad_demo/contact_forces.png`，对照卸载全过程和落座瞬间的原始、滤波反力；原脚本入口 `scripts/simulate_cad_catch.py` 与 `scripts/record_demo.py` 同样保持兼容。
 
 演示对应的逐步数据和结果保存在 `outputs/cad_demo/trajectory.csv` 和 `summary.json`。原始轨面竖向反力为 `support_l_N` 和 `support_r_N`，对应的 One Euro 输出为 `filtered_support_l_N` 和 `filtered_support_r_N`，吊载张力为 `hoist_T`，单位均为牛顿。CAD 外形参与渲染，动力学采用按 CAD 尺寸生成的支脚、轨面、导坡及侧垫碰撞几何。质量、惯量和接触参数属于演示假设。
 
 ## 侧向导纳/受控滑移基线与全仓验证
 
-项目另附一套侧向壳体接触与主动导纳仿真模型（`src/towercatch/` 根模块），具备双重研究角色：在 `12 kg` 重载下定量揭示纯摩擦长期承重的安全裕度边界（静态 `SF=1.51`），同时为合适质量范围的**小型触觉指尖受控滑移制动实验**及未来塔架**触轨前滑移预制动**提供切向/法向力比与滑移量统计流水线。默认工况由吊绳承担全部重量，原始力和 One Euro 滤波反馈可在时序数据中对照，控制方程与信号流见[夹持控制说明](docs/legacy_shell_clamp/workflow_and_control.md)。
+项目另附一套侧向壳体接触与主动导纳仿真模型（`src/towercatch/` 根模块），具备双重研究角色：在 `12 kg` 重载下定量揭示纯摩擦长期承重的安全裕度边界（静态 `SF=1.51`），同时为合适质量范围的**小型触觉指尖受控滑移制动实验**及塔架**触轨前滑移预制动**提供切向/法向力比与滑移量统计流水线。默认工况由吊绳承担全部重量，原始力和 One Euro 滤波反馈可在时序数据中对照，控制方程与信号流见[夹持控制说明](docs/legacy_shell_clamp/workflow_and_control.md)。
 
 ```powershell
 uv sync --locked
@@ -118,6 +138,13 @@ uv run python scripts/verify_all.py
 uv run python scripts/verify_all.py --profile full --render required --strict
 uv run towercatch preflight
 uv run towercatch run
+uv run towercatch preflight --config configs/tactile_controlled_slip.yaml
+uv run towercatch run --config configs/tactile_controlled_slip.yaml
 ```
+
+新增 B3 配置 [`tactile_controlled_slip.yaml`](configs/tactile_controlled_slip.yaml) 使用 `ControlledSlipController`，
+已在 `1.0 kg` 轻载模型实现反馈制动与锁止，记录 `slip_energy_dissipated_J`、`arrest_time_after_contact_s`；
+耗能指标按一维轴向下降功积分，侧向或扭转滑移时为近似量；滑移预算耗尽且仍在下降时继续紧急制动。
+`toy` 管线与 `mujoco` 仿真均有回归测试，实机标定待办见 [04 验证路线图](docs/04_validation_roadmap.md)。
 
 `verify_all.py` 默认（`--profile core`）执行全仓 Ruff 检查、Preflight 自检、核心 Pytest 回归测试与闭环冒烟；加 `--profile full --render required --strict` 将同步校验全尺寸 6-DOF 凸优化与接触测试、绘图回退、渲染与文档完整性。单次 `towercatch run` 在 `outputs/` 下生成时序数据 `timeseries.csv`、参数、摘要和曲线，运行结果保留在本机。其他设计说明和资料见[文档索引](docs/README.md)与[参考来源](references/SOURCES.md)。

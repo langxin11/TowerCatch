@@ -171,7 +171,7 @@ def run_preflight(cfg: Config, info: MjcfInfo | None = None) -> list[Check]:
     if n_cmd * lever > ctl.torque_limit_Nm:
         add(FAIL, "目标力在力矩能力内",
             f"目标 {n_cmd:.0f} N 需要约 {n_cmd * lever:.0f} N·m，超过限幅 {ctl.torque_limit_Nm:.0f} N·m")
-    if ctl.type == "admittance":
+    if ctl.type in ("admittance", "controlled_slip"):
         reach = ctl.kp_Nm_per_rad * ctl.admittance.delta_max_m / lever**2
         add(PASS if reach >= n_cmd else FAIL, "导纳位移限幅下目标力可达",
             f"kp·δmax/L² = {reach:.0f} N，目标 {n_cmd:.0f} N"

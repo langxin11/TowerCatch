@@ -42,14 +42,16 @@ def _binary_stl(path: Path, triangles: np.ndarray) -> None:
         records.tofile(stream)
 
 
-def export_demo_meshes(glb: Path, directory: Path) -> list[dict]:
+def export_demo_meshes(
+    glb: Path, directory: Path, *, split_rail_carriages: bool = False
+) -> list[dict]:
     """Return body-local binary STLs and sRGB colours, grouped by module and material."""
     glb, directory = Path(glb), Path(directory).resolve()
     if not glb.exists():
         raise FileNotFoundError(f"{glb} is missing. Generate the CAD assembly with cad/assembly.py.")
     raw = glb.read_bytes()
     sha256 = hashlib.sha256(raw).hexdigest()
-    source = directory / "source.json"
+    source = directory / ("source_compliant.json" if split_rail_carriages else "source.json")
     if source.is_file():
         try:
             cached = json.loads(source.read_text(encoding="utf-8"))
@@ -104,22 +106,31 @@ def export_demo_meshes(glb: Path, directory: Path) -> list[dict]:
         "booster": "rocket",
     }
     directory.mkdir(parents=True, exist_ok=True)
+    # Arm STL names are shared by both modes, so only one metadata cache can be valid.
+    other_source = directory / ("source.json" if split_rail_carriages else "source_compliant.json")
+    other_source.unlink(missing_ok=True)
     meshes = []
     for name, body in modules.items():
         (module,) = (node for node in doc["nodes"] if node.get("name") == name)
-        groups = {}
+        body_groups = {body: {}}
+        moving_names = {
+            f"{body}_{part}" for part in ("bearing_rail", "entry_guide_ramp", "exit_guide_ramp")
+        } if split_rail_carriages and body in ("left", "right") else set()
         # The placement of the top-level module belongs to MuJoCo's rigid body.
         for child in module["children"]:
-            collect(doc["nodes"][child], np.eye(4), groups)
-        if not groups:
+            node = doc["nodes"][child]
+            target = f"rail_{body}" if node.get("name") in moving_names else body
+            collect(node, np.eye(4), body_groups.setdefault(target, {}))
+        if not body_groups[body]:
             raise ValueError(f"No CAD faces for {body}")
-        for material, pieces in sorted(groups.items()):
-            path = directory / f"{body}_{material}.stl"
-            _binary_stl(path, np.concatenate(pieces))
-            color = doc["materials"][material]["pbrMetallicRoughness"]["baseColorFactor"][:3]
-            linear = np.array(color)
-            srgb = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
-            meshes.append({"body": body, "file": str(path), "rgb": srgb.tolist()})
+        for target, groups in body_groups.items():
+            for material, pieces in sorted(groups.items()):
+                path = directory / f"{target}_{material}.stl"
+                _binary_stl(path, np.concatenate(pieces))
+                color = doc["materials"][material]["pbrMetallicRoughness"]["baseColorFactor"][:3]
+                linear = np.array(color)
+                srgb = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
+                meshes.append({"body": target, "file": str(path), "rgb": srgb.tolist()})
     source.write_text(
         json.dumps(
             {

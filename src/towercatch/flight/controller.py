@@ -193,8 +193,9 @@ def desired_attitude_and_control(
     spec: FlightControllerSpec | None = None,
     dt: float = 0.0,
     compensator: DisturbanceCompensator | None = None,
+    level_attitude: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Compute 4-rotor thrust commands and desired SO(3) rotation matrix."""
+    """Compute rotor commands; optional level attitude lets both catch feet seat after touchdown."""
     ctrl_spec = FlightControllerSpec(drag_ff_coeff=drag_coeff) if spec is None else spec
     has_booster = (
         mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "booster") >= 0
@@ -251,7 +252,7 @@ def desired_attitude_and_control(
 
     jerk_vec = np.zeros(3) if jerk is None else jerk
     snap_vec = np.zeros(3) if snap is None else snap
-    if ctrl_spec.use_attitude_ff:
+    if ctrl_spec.use_attitude_ff and not level_attitude:
         _, omega_d, domega_d = flatness_feedforward(
             velocity, acceleration, jerk_vec, snap_vec, eff_drag
         )
@@ -263,7 +264,7 @@ def desired_attitude_and_control(
     e_vel = com_velocity - velocity
     acc_cmd = acceleration + [0.0, 0.0, 9.81] - KP_POS * e_pos - KV_POS * e_vel - comp_f / ctrl_mass
     xi_des = acc_cmd + eff_drag * com_velocity
-    b3d = xi_des / np.linalg.norm(xi_des)
+    b3d = np.array([0.0, 0.0, 1.0]) if level_attitude else xi_des / np.linalg.norm(xi_des)
     b2d = np.cross(b3d, [1.0, 0.0, 0.0])
     b2d /= np.linalg.norm(b2d)
     desired_rot = np.column_stack((np.cross(b2d, b3d), b2d, b3d))
@@ -311,6 +312,7 @@ def flight_control(
     spec: FlightControllerSpec | None = None,
     dt: float = 0.0,
     compensator: DisturbanceCompensator | None = None,
+    level_attitude: bool = False,
 ) -> np.ndarray:
     """SE(3) geometric controller returning the 4 clipped rotor thrust commands."""
     thrusts, _ = desired_attitude_and_control(
@@ -328,5 +330,6 @@ def flight_control(
         spec=spec,
         dt=dt,
         compensator=compensator,
+        level_attitude=level_attitude,
     )
     return thrusts

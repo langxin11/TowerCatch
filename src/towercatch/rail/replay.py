@@ -154,14 +154,21 @@ def make_scene(meshes: list[dict], physics_xml: Path, add_visuals=None) -> mujoc
     bodies = {"tower": world, "carriage": world}
     physics = ET.parse(physics_xml)
     phys_root = physics.getroot()
+    compliant = phys_root.find(".//body[@name='rail_carriage_left']") is not None
     for side in ("left", "right"):
         source = phys_root.find(f".//body[@name='arm_{side}']")
         if source is None or source.find("joint") is None:
             raise ValueError(f"Missing {side} hinge in {physics_xml}")
         body = ET.SubElement(world, "body", name=side, pos=_body_pos_attr(phys_root, f"arm_{side}"))
-        ET.SubElement(body, "joint", name=side, axis=source.find("joint").attrib["axis"])
+        ET.SubElement(body, "joint", name=side, axis=source.find("joint").attrib.get("axis", "0 0 1"))
         ET.SubElement(body, "inertial", pos="0 0 0", mass="1", diaginertia="1 1 1")
         bodies[side] = body
+        rail = body
+        if compliant:
+            rail = ET.SubElement(body, "body", name=f"rail_{side}", pos="0 0 0")
+            ET.SubElement(rail, "joint", name=f"rail_slide_{side}", type="slide", axis="0 0 1")
+            ET.SubElement(rail, "inertial", pos="0 0 0", mass="1", diaginertia="1 1 1")
+        bodies[f"rail_{side}"] = rail
     bodies["rocket"] = ET.SubElement(world, "body", name="rocket")
     ET.SubElement(bodies["rocket"], "freejoint", name="rocket")
     ET.SubElement(bodies["rocket"], "inertial", pos="0 0 0", mass="1", diaginertia="1 1 1")
@@ -204,6 +211,13 @@ def record_hoist_frames(
     model = make_scene(meshes, physics_xml)
     data = mujoco.MjData(model)
     addr = [model.joint(name).qposadr.item() for name in ("left", "right", "rocket")]
+    has_slides = (
+        mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "rail_slide_left") >= 0
+        and {"rail_slide_l_mm", "rail_slide_r_mm"}.issubset(rows.columns)
+    )
+    slide_addrs = (
+        [model.joint(f"rail_slide_{side}").qposadr.item() for side in ("left", "right")] if has_slides else []
+    )
     main = camera((0.40, 0, 1.84), 5.30, 127, -7)
     detail = camera((1.26, 0, 2.79), 0.87, 176, -5)
     times = rows.t.to_numpy()
@@ -230,6 +244,8 @@ def record_hoist_frames(
                 row.rocket_qy,
                 row.rocket_qz,
             )
+            if has_slides:
+                data.qpos[slide_addrs] = [row.rail_slide_l_mm * 0.001, row.rail_slide_r_mm * 0.001]
             mujoco.mj_forward(model, data)
             canvas = Image.new("RGB", (WIDTH, HEIGHT), PAPER)
             draw = ImageDraw.Draw(canvas)
@@ -280,8 +296,10 @@ def record_hoist_demo(
     _ensure_ffmpeg()
     font_path = cjk_font(font)
     rows = pd.read_csv(trajectory)
-    meshes = export_demo_meshes(glb, trajectory.parent / "meshes")
-    record_hoist_frames(meshes, rows, trajectory.with_name("catch.xml"), output, font_path)
+    scene = trajectory.with_name("catch.xml")
+    compliant = ET.parse(scene).find(".//body[@name='rail_carriage_left']") is not None
+    meshes = export_demo_meshes(glb, trajectory.parent / "meshes", split_rail_carriages=compliant)
+    record_hoist_frames(meshes, rows, scene, output, font_path)
     preview = trajectory.with_name("preview.png")
     subprocess.run(
         [
@@ -414,6 +432,13 @@ def record_drone_frames(
     model.vis.quality.shadowsize = 3072
     data = mujoco.MjData(model)
     joints = [model.joint(name).qposadr.item() for name in ("left", "right", "rocket")]
+    has_slides = (
+        mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "rail_slide_left") >= 0
+        and {"rail_slide_l_mm", "rail_slide_r_mm"}.issubset(rows.columns)
+    )
+    slide_addrs = (
+        [model.joint(f"rail_slide_{side}").qposadr.item() for side in ("left", "right")] if has_slides else []
+    )
     props = [model.joint(f"blade_{i}").qposadr.item() for i in range(1, 5)]
     source = ET.parse(physics)
     feet = []
@@ -425,7 +450,7 @@ def record_drone_frames(
     angles = rotor_angles(rows)
     phys_root = source.getroot()
     rail_arm = phys_root.find(".//body[@name='arm_left']")
-    rail = rail_arm.find("site[@name='rail_frame_left']")
+    rail = rail_arm.find(".//site[@name='rail_frame_left']")
     arm_z = float(_body_pos_attr(phys_root, "arm_left").split()[2])
     rail_z = arm_z + float(rail.attrib["pos"].split()[2])
     capture_xy = rows[["ref_x", "ref_y"]].iloc[-1].to_numpy()
@@ -468,6 +493,11 @@ def record_drone_frames(
                 row.rocket_qz,
             ]
             data.qpos[props] = angles[index]
+            slide_m = (
+                np.array([row.rail_slide_l_mm, row.rail_slide_r_mm]) * 0.001 if has_slides else np.zeros(2)
+            )
+            if has_slides:
+                data.qpos[slide_addrs] = slide_m
             mujoco.mj_forward(model, data)
             canvas = Image.new("RGB", (WIDTH, HEIGHT), PAPER)
             draw = ImageDraw.Draw(canvas)
@@ -479,7 +509,7 @@ def record_drone_frames(
             label(1875, 56, "TowerCatch   /   MuJoCo", 29, MUTE, "rt")
             booster = data.body("rocket")
             foot_world = np.asarray(feet) @ booster.xmat.reshape(3, 3).T + booster.xpos
-            clearance = foot_world[:, 2].min() - rail_z
+            clearance = float(np.min(foot_world[:, 2] - (rail_z + slide_m)))
             offset_xy = np.linalg.norm(flight_path[index, :2] - capture_xy)
             label(45, 131, "塔架全景", 29, MUTE)
             label(261, 132, f"距捕获中心  {offset_xy:.2f} m", 26, MUTE)
@@ -566,7 +596,8 @@ def record_drone_demo(
     font_path = cjk_font(font)
     rows = pd.read_csv(trajectory)
     scene = trajectory.with_name("catch.xml")
-    meshes = export_demo_meshes(glb, trajectory.parent / "meshes")
+    compliant = ET.parse(scene).find(".//body[@name='rail_carriage_left']") is not None
+    meshes = export_demo_meshes(glb, trajectory.parent / "meshes", split_rail_carriages=compliant)
     preview = trajectory.with_name("preview.png")
     record_drone_frames(rows, scene, meshes, output, preview, font_path)
     return output, preview

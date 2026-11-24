@@ -65,6 +65,18 @@ class AdmittanceCfg:
 
 
 @dataclass
+class ControlledSlipCfg:
+    slip_budget_m: float = 0.035
+    arrest_vel_thr_mps: float = 0.008
+    mu_assumed: float = 0.75
+    hold_safety_factor: float = 1.35
+    braking_gain_Ns_per_m: float = 28.0
+    tangential_ratio_target: float = 0.85
+    tangential_gain_N: float = 18.0
+    f_min_N: float = 4.0
+
+
+@dataclass
 class SafetyCfg:
     force_trip_N: float = 200.0
     q_min_rad: float = -0.15
@@ -98,6 +110,7 @@ class ControllerCfg:
     force_ramp_s: float = 0.5
     contact_threshold_N: float = 1.0
     admittance: AdmittanceCfg = field(default_factory=AdmittanceCfg)
+    controlled_slip: ControlledSlipCfg = field(default_factory=ControlledSlipCfg)
     safety: SafetyCfg = field(default_factory=SafetyCfg)
     force_filter: ForceFilterCfg = field(default_factory=ForceFilterCfg)
 
@@ -246,8 +259,22 @@ def validate(cfg: Config) -> None:
             or f.derivative_cutoff_hz <= 0 or f.beta < 0):
         raise ConfigError("controller.force_filter 要求截止频率和 beta 均为有限数，"
                           "0 < min_cutoff_hz <= max_cutoff_hz，derivative_cutoff_hz > 0，beta >= 0")
-    if c.type not in ("position", "admittance"):
-        raise ConfigError(f"controller.type 必须是 position 或 admittance，得到 {c.type!r}")
+    if c.type not in ("position", "admittance", "controlled_slip"):
+        raise ConfigError(f"controller.type 必须是 position、admittance 或 controlled_slip，得到 {c.type!r}")
+    cs = c.controlled_slip
+    for name, value in dataclasses.asdict(cs).items():
+        if not math.isfinite(value):
+            raise ConfigError(f"controller.controlled_slip.{name} 必须为有限数")
+    for name in ("slip_budget_m", "arrest_vel_thr_mps", "mu_assumed"):
+        if getattr(cs, name) <= 0:
+            raise ConfigError(f"controller.controlled_slip.{name} 必须 > 0")
+    if cs.hold_safety_factor < 1.0:
+        raise ConfigError("controller.controlled_slip.hold_safety_factor 必须 >= 1.0")
+    if not 0 < cs.tangential_ratio_target <= 1.0:
+        raise ConfigError("controller.controlled_slip.tangential_ratio_target 必须在 (0, 1]")
+    for name in ("braking_gain_Ns_per_m", "tangential_gain_N", "f_min_N"):
+        if getattr(cs, name) < 0:
+            raise ConfigError(f"controller.controlled_slip.{name} 必须 >= 0")
     if s.duration_s <= 0:
         raise ConfigError("scenario.duration_s 必须 > 0")
     for name in ("rocket_offset_m", "rocket_init_vel_mps"):
